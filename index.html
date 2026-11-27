@@ -919,6 +919,7 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom, 0px))}
 </div>
 
 <nav id="nav" aria-label="Main"></nav>
+<script src="app/jaguars-db.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -1207,7 +1208,8 @@ function renderAthletePage(){
   el.innerHTML = h;
   const mine = S.res.filter(r => r.a === a.id).sort((x, y) => (y.d || "").localeCompare(x.d || "") || (y.ts || 0) - (x.ts || 0));
   log.innerHTML = '<section class="card"><h3>Logged results</h3>' + (mine.map(r => resLine(r, false)).join("") || '<div class="status">Nothing logged yet.</div>') + '</section>' +
-    athExtra(a) + '<section class="card"><div id="rm-box"><button class="btn ghost small" type="button" id="rm-ask">Make inactive</button></div></section>';
+    athExtra(a) + '<section class="card" id="ap-login" hidden></section><section class="card"><div id="rm-box"><button class="btn ghost small" type="button" id="rm-ask">Make inactive</button></div></section>';
+  if (window.JAG && JAG.fillLogin) JAG.fillLogin(a.id, $("#ap-login"));
 }
 /* ---------------- relays ---------------- */
 const RELAYS = [
@@ -1275,7 +1277,7 @@ function initData(){
   window.claude.use("db").then(db => {
     if (!db) { clearTimeout(timer); S.err = "none"; renderData(); return; }
     DB = db;
-    db.collection("athletes").limit(1000).onSnapshot(q => { clearTimeout(timer); S.slow = false; S.loaded = true; const o = {}; q.docs.forEach(x => { o[x.id] = fromDoc(x.data() || {}); }); S.ath = o; renderData(); },
+    db.collection("athletes").limit(1000).onSnapshot(q => { clearTimeout(timer); S.slow = false; S.loaded = true; const o = {}; q.docs.forEach(x => { o[x.id] = fromDoc(x.data() || {}); }); S.ath = o; if (ATHU() && !landed) { landAthlete(); show(location.hash.slice(1)); } renderData(); },
       () => { clearTimeout(timer); S.err = "db"; renderData(); });
     db.collection("results").limit(1000).onSnapshot(q => { S.res = q.docs.map(x => Object.assign({id: x.id}, x.data())); renderData(); }, () => {});
     db.collection("attendance").limit(400).onSnapshot(q => { const o = {}; q.docs.forEach(x => { o[x.id] = x.data() || {}; }); S.att = o; renderData(); }, () => {});
@@ -1302,10 +1304,9 @@ function setupForms(){
     if (!DB || !S.loaded) { msg.textContent = "Saving isn't available in this view."; return; }
     if (name.length < 2) { msg.textContent = "Enter the athlete's name."; return; }
     if (actives().some(a => a.n.toLowerCase() === name.toLowerCase())) { msg.textContent = name + " is already on the roster."; return; }
-    let id = name.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "athlete"; const base = id; let i = 2; while (S.ath[id]) id = base + "-" + i++;
     const groups = ["Sprints", "Distance", "Jumps", "Hurdles", "Throws"].filter(g => $("#add-" + g.toLowerCase().replace(/s$/, "").replace("sprint", "sprint").replace("jump", "jumps").replace("hurdle", "hurdles").replace("throw", "throws")).checked);
     const parts = name.split(" "), first = parts.shift(), last = parts.join(" ");
-    try { await DB.doc("athletes/" + id).set({first, last, gender: $("#add-sex").value === "W" ? "Girls" : "Boys", grade: String($("#add-grade").value), groups, sid: "", status: "active", createdAt: Date.now(), pr: {}});
+    try { const ref = await DB.collection("athletes").add({first, last, gender: $("#add-sex").value === "W" ? "Girls" : "Boys", grade: String($("#add-grade").value), groups, sid: "", status: "active", createdAt: Date.now(), pr: {}}); const id = ref.id;
       msg.className = "msg ok"; msg.innerHTML = "Added. <a href=\"#ath-" + id + "\">Open " + esc(name) + "'s page</a> to log a first mark."; $("#add-name").value = ""; }
     catch (err) { msg.textContent = "Couldn't save that. You may have view-only access."; }
   });
@@ -1325,6 +1326,10 @@ const GROUPS = [["sprint", "Sprints", "Coach Soto"], ["distance", "Distance", "C
 const G = Object.fromEntries(GROUPS.map(g => [g[0], {name: g[1], lead: g[2]}]));
 function homeGroup(a){ const g = a.grp || [], pr = a.pr || {}; if (a.main && G[a.main]) return a.main; if (!g.length) return "sprint"; if (g.includes("distance") && !g.includes("sprint")) return "distance"; if (g.length === 1) return g[0]; if (pr.HH) return "hurdles"; if (g.includes("jumps") && (pr.TJ || pr.HJ)) return "jumps"; if (g.includes("distance")) return "distance"; return g.includes("sprint") ? "sprint" : g[0]; }
 let viewAs = null;
+const ATHU = () => window.JAG && JAG.me && JAG.me.athlete ? JAG.me.id : null;
+const acctBar = () => window.JAG && JAG.me ? '<div class="mockbar">Signed in as <b>' + esc(JAG.me.username) + '</b>. <button class="btn ghost small" type="button" data-jagout="1">Sign out</button> <button class="btn ghost small" type="button" data-jagpw="1">Change password</button></div>' : '';
+let landed = false;
+function landAthlete(){ const id = ATHU(); if (!id) return; viewAs = id; const a = getA(id); if (a && !landed) { landed = true; tdGroup = landGroup(a); rkSex = a.s; } }
 const me = () => viewAs ? getA(viewAs) : null;
 const mondayOf = d => { const m = new Date(d); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m; };
 const RKEV = ["100", "200", "400", "800", "1600", "3200", "HH", "300H", "LJ", "TJ", "HJ", "SP", "DT"];
@@ -1573,7 +1578,7 @@ function renderMe(){
   const hg = homeGroup(a), evs = RKEV.concat(["30", "F10", "F30", "SLJ"]).filter(e => best(a, e));
   const pts = Object.values(POINTS).flat().find(r => r[0] === a.n), prs = evs.filter(e => { const im = improve(a, e); return im && im.p > 0; }).length;
   const bestImp = evs.map(e => improve(a, e)).filter(Boolean).sort((p, q) => q.p - p.p)[0];
-  let h = '<div class="mockbar">You\'re viewing the app as this athlete. <button class="btn ghost small" type="button" data-vaoff="1">Back to coach view</button></div>' +
+  let h = (ATHU() ? acctBar() : '<div class="mockbar">You\'re viewing the app as this athlete. <button class="btn ghost small" type="button" data-vaoff="1">Back to coach view</button></div>') +
     '<section class="card"><div class="who"><div class="av">' + esc(a.n.split(" ").map(x => x[0]).join("").slice(0, 2)) + '</div><div><b>' + esc(a.n) + '</b><span>Grade ' + esc(a.gr) + " · " + G[hg].name + " · " + G[hg].lead + '</span></div></div>' +
     '<div class="stat3" style="margin-top:14px"><div><b>' + prs + '</b><span>New PRs</span></div><div><b>' + (bestImp && bestImp.p > 0 ? "+" + (bestImp.p * 100).toFixed(1) + "%" : "–") + '</b><span>Improved</span></div><div><b>' + (pts ? pts[1] : 0) + '</b><span>Points last season</span></div></div></section>';
   h += '<section class="card"><h3>My marks</h3>' + (evs.length ? '<div class="scroll"><table class="wide num fit"><thead><tr><th class="rkc">Rank</th><th>Event</th><th>Last season</th><th>PR</th><th>This season</th></tr></thead><tbody>' + evs.map(e => { const sb = bestLog(a, e), im = improve(a, e); return '<tr><td class="rkc">' + rankOf(a, e) + '</td><td>' + esc(evN(e, a.s)) + '</td><td>' + esc((a.ls || {})[e] || "") + met(e, (a.ls || {})[e]) + '</td><td>' + esc(best(a, e).d) + met(e, best(a, e).d) + '</td><td>' + (sb ? esc(sb.d) + met(e, sb.d) + (im && im.p > 0 ? ' <span class="chip">PR</span>' : '') : "") + '</td></tr>'; }).join("") + '</tbody></table></div>' : '<div class="status">No marks yet.</div>') + '</section>';
@@ -1586,7 +1591,7 @@ function renderMe(){
 /* ---------------- coach ---------------- */
 function renderCoach(){
   const el = $("#co-body"), pend = S.subs.filter(s => s.status !== "dismissed" && getA(s.a));
-  let h = '<header class="top"><h1>Coach</h1><span>Shared by all coaches</span></header>' + (openEvs().length ? '<h4>Next up</h4>' + openEvs().map(ev => rsvpCard(ev)).join("") : '');
+  let h = '<header class="top"><h1>Coach</h1><span>Shared by all coaches</span></header>' + acctBar() + (openEvs().length ? '<h4>Next up</h4>' + openEvs().map(ev => rsvpCard(ev)).join("") : '');
   h += '<section class="card"><h3>Approvals' + (pend.length ? " · " + pend.length : "") + '</h3>' + (pend.map(s => { const a = getA(s.a), b = best(a, s.ev), v = parseMark(s.ev, s.m), pr = b && (FIELD.has(s.ev) ? v > b.v : v < b.v);
     return '<div class="pend" data-id="' + esc(s.id) + '"><div class="li" style="padding:0;border:0;min-height:0"><span><b>' + esc(a.n) + '</b></span><span class="r">' + (s.d ? fmtD(parseD(s.d)) : "") + '</span></div><div>' + esc(evN(s.ev, a.s) || s.ev) + ' <b class="num">' + esc(s.m) + '</b>' + met(s.ev, s.m) + (pr ? ' <span class="chip">Would be a PR</span>' : '') + '<small style="display:block;color:var(--muted);font-size:13.5px">Best on record: ' + (b ? esc(b.d) : "none") + (s.note ? " · Note: " + esc(s.note) : "") + '</small></div>' +
       '<input type="text" class="fix" id="fix-' + esc(s.id) + '" value="' + esc(s.m) + '" aria-label="Corrected mark" hidden><div class="acts"><button class="btn ok small" type="button" data-act="approve">Approve</button><button class="btn ghost small" type="button" data-act="fix">Fix</button><button class="btn ghost small" type="button" data-act="dismiss">Dismiss</button></div></div>'; }).join("") || '<div class="status">Nothing waiting. Times an athlete submits show up here.</div>') + '</section>';
@@ -1619,7 +1624,8 @@ window.addEventListener("resize", fitSoon);
 try { document.fonts.ready.then(fitSoon); document.fonts.addEventListener("loadingdone", fitSoon); } catch (e) {}
 function renderCur(){ if (curView === "today" || curView === "history") renderToday(); else if (curView === "sched") renderSchedule(); else if (curView === "ranks") renderRanks(); else if (curView === "coach") renderCoach(); else if (curView === "me") renderMe(); else if (curView === "event") renderEvent(); else if (curView === "mate") renderMate(); }
 function show(name){
-  name = name || "today"; rsEdit = rsChange = clrAsk = null; subFlash = ""; const prevView = curView; if (curView === "ranks" && name.indexOf("tm-") === 0) rkY = window.scrollY;
+  name = name || "today"; if (ATHU()) { landAthlete(); if (name === "coach" || name === "athletes" || name === "results" || name === "groups" || name.indexOf("ath-") === 0 || EMB.some(e => name === e || name.indexOf(e + "-") === 0)) name = "me"; }
+  rsEdit = rsChange = clrAsk = null; subFlash = ""; const prevView = curView; if (curView === "ranks" && name.indexOf("tm-") === 0) rkY = window.scrollY;
   const emb = EMB.find(e => name === e || name.indexOf(e + "-") === 0), embEl = emb && document.getElementById("v-" + emb);
   EMB.forEach(e => { const el = document.getElementById("v-" + e); if (el) el.hidden = e !== emb; });
   $("#hub").hidden = !!embEl;
@@ -1656,6 +1662,7 @@ document.addEventListener("click", async e => {
   const sx = t.closest("[data-sex]"); if (sx) { e.preventDefault(); rkSex = sx.dataset.sex; renderRanks(); return; }
   const sn = t.closest("[data-season]"); if (sn) { e.preventDefault(); rkSeason = sn.dataset.season; renderRanks(); return; }
   const sq = t.closest("[data-squad]"); if (sq) { e.preventDefault(); rkSquad = sq.dataset.squad; renderRanks(); return; }
+  if (ATHU() && t.closest("[data-vaon],[data-vaoff]")) return;
   if (t.closest("[data-vaon]")) { const id = $("#va-sel").value, a = id && getA(id); if (!a) return; viewAs = id; tdGroup = landGroup(a); rkSex = a.s; go("today"); return; }
   if (t.closest("[data-vaoff]")) { viewAs = null; go("coach"); return; }
   const act = t.closest("[data-act]"); if (act && act.closest("#co-body") && DB) { const box = act.closest(".pend"), s = S.subs.find(x => x.id === box.dataset.id), fix = $(".fix", box); if (!s) return;
@@ -1687,6 +1694,7 @@ document.addEventListener("toggle", e => { const d = e.target; if (d && d.matche
 
 setupMeets(); setupSheet(); setupForms();
 show(location.hash.slice(1)); renderData(); initData();
+if (window.JAG) JAG.ready.then(() => { show(location.hash.slice(1)); renderData(); });
 })();
 </script>
 <script>

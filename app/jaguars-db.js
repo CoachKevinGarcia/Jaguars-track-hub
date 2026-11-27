@@ -1,0 +1,355 @@
+/* Jaguars Track Hub : connects index.html to Supabase.
+   Load this BEFORE the app's own scripts. It shows the sign-in screen, then
+   gives the app the same "db", "user" and "downloads" tools it was built on,
+   backed by the Supabase tables (see supabase/supabase-update-1.sql). */
+(function () {
+  "use strict";
+
+  const LIB = import("./jaguars-data.js");
+  let resolveSignedIn;
+  const signedIn = new Promise(r => { resolveSignedIn = r; });
+  const JAG = (window.JAG = { me: null, ready: signedIn });
+
+  /* ===================== sign-in screen ===================== */
+  const CSS = `
+  #jag-login{position:fixed;inset:0;z-index:9999;background:#0f1a33;color:#fff;display:flex;align-items:center;justify-content:center;padding:16px;font:15px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:auto}
+  #jag-login .box{width:100%;max-width:360px;background:#fff;color:#14203d;border-radius:14px;padding:22px 20px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  #jag-login h1{font-size:20px;margin:0 0 2px}
+  #jag-login .sub{color:#5b6684;margin:0 0 16px;font-size:13px}
+  #jag-login label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}
+  #jag-login input{width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border:1px solid #c9cfdd;border-radius:9px}
+  #jag-login button{font:inherit;cursor:pointer}
+  #jag-login .go{width:100%;margin-top:16px;padding:11px;border:0;border-radius:9px;background:#1d4ed8;color:#fff;font-weight:600}
+  #jag-login .go:disabled{opacity:.6}
+  #jag-login .link{background:none;border:0;color:#1d4ed8;padding:0;margin-top:14px;font-size:13px;text-decoration:underline}
+  #jag-login .err{color:#b42318;font-size:13px;min-height:18px;margin-top:10px}
+  #jag-login .hint{color:#5b6684;font-size:12px;margin-top:4px}`;
+
+  function el(html) { const d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstChild; }
+
+  function showLogin(startMode, startErr) {
+    if (!document.getElementById("jag-css")) { const s = document.createElement("style"); s.id = "jag-css"; s.textContent = CSS; document.head.appendChild(s); }
+    let box = document.getElementById("jag-login");
+    if (!box) { box = el('<div id="jag-login" role="dialog" aria-modal="true" aria-label="Sign in"></div>'); document.body.appendChild(box); }
+    const draw = (mode, err) => {
+      const setup = mode === "setup";
+      box.innerHTML = '<form class="box" autocomplete="on" novalidate>' +
+        '<h1>Jaguars Track &amp; Field</h1><p class="sub">' + (setup ? "First-time setup" : "Sign in") + '</p>' +
+        '<label for="jl-user">Username</label><input id="jl-user" name="username" autocomplete="username" autocapitalize="words" required>' +
+        (setup ? '<label for="jl-code">Setup code</label><input id="jl-code" autocomplete="one-time-code" autocapitalize="characters" maxlength="12" required>' : '') +
+        '<label for="jl-pass">' + (setup ? "Make a password" : "Password") + '</label><input id="jl-pass" type="password" autocomplete="' + (setup ? "new-password" : "current-password") + '" required>' +
+        (setup ? '<div class="hint">At least 8 characters.</div><label for="jl-pass2">Type it again</label><input id="jl-pass2" type="password" autocomplete="new-password" required>' : '') +
+        '<div class="err" role="alert">' + (err || "") + '</div>' +
+        '<button class="go" type="submit">' + (setup ? "Set up and sign in" : "Sign in") + '</button>' +
+        '<button class="link" type="button" data-mode="' + (setup ? "signin" : "setup") + '">' + (setup ? "I already set up my account" : "First time? Set up your account") + '</button>' +
+        '</form>';
+      const f = box.querySelector("form"), msg = box.querySelector(".err"), go = box.querySelector(".go");
+      box.querySelector(".link").onclick = () => draw(box.querySelector(".link").dataset.mode, "");
+      f.onsubmit = async e => {
+        e.preventDefault(); msg.textContent = "";
+        const u = f.querySelector("#jl-user").value.trim(), p = f.querySelector("#jl-pass").value;
+        if (!u || !p) { msg.textContent = "Enter your username and password."; return; }
+        go.disabled = true;
+        try {
+          const J = await LIB;
+          let me;
+          if (setup) {
+            const code = f.querySelector("#jl-code").value.trim();
+            if (!code) throw new Error("Enter your setup code.");
+            if (p.length < 8) throw new Error("Password needs at least 8 characters.");
+            if (p !== f.querySelector("#jl-pass2").value) throw new Error("The two passwords don't match.");
+            me = await J.setUpAccount(u, code, p);
+          } else {
+            me = await J.signIn(u, p);
+          }
+          if (!me || !me.active) { await J.signOut(); throw new Error("This login isn't on the team roster. Ask a coach."); }
+          box.remove(); start(J, me);
+        } catch (x) {
+          go.disabled = false;
+          let t = (x && x.message) || "That didn't work. Try again.";
+          if (/invalid login credentials/i.test(t)) t = "That username and password don't match.";
+          if (/failed to fetch|network/i.test(t)) t = "Can't reach the team server. Check your connection.";
+          msg.textContent = t;
+        }
+      };
+      setTimeout(() => { const i = box.querySelector("#jl-user"); if (i) i.focus(); }, 0);
+    };
+    draw(startMode || "signin", startErr || "");
+  }
+
+  async function boot() {
+    try {
+      const J = await LIB;
+      const me = await J.loadMe();
+      if (me && me.active) return start(J, me);
+      if (me) await J.signOut();
+      showLogin("signin", me ? "This login isn't on the team roster. Ask a coach." : "");
+    } catch (x) {
+      showLogin("signin", "Can't reach the team server. Check your connection, then reload.");
+    }
+  }
+  if (document.body) boot(); else document.addEventListener("DOMContentLoaded", boot);
+
+  /* ===================== after sign-in ===================== */
+  function start(J, me) {
+    const sb = J.sb;
+    JAG.me = { id: me.id, username: me.username, role: me.role, isHead: !!me.is_head_coach, athlete: me.role !== "coach" };
+    JAG.signOut = async () => { try { await J.signOut(); } catch (_) {} location.hash = ""; location.reload(); };
+    JAG.changePassword = async () => {
+      const p = prompt("New password (at least 8 characters)"); if (p == null) return;
+      if (p.length < 8) { alert("Password needs at least 8 characters."); return; }
+      if (prompt("Type the new password again") !== p) { alert("The two passwords don't match. Nothing changed."); return; }
+      try { await J.changeMyPassword(p); alert("Password changed."); } catch (x) { alert("Couldn't change it: " + x.message); }
+    };
+    JAG.fillLogin = (pid, box) => fillLogin(J, pid, box);
+    resolveSignedIn({ db: makeDb(sb, JAG.me), user: makeUser(sb, JAG.me), downloads: DOWNLOADS });
+    sb.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT") location.reload(); });
+  }
+
+  /* ===================== the "db" tool ===================== */
+  const isObj = v => v && typeof v === "object" && !Array.isArray(v);
+  const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/-/g, "").slice(0, 20);
+  function deepMerge(t, p) {
+    const o = isObj(t) ? Object.assign({}, t) : {};
+    for (const k in p) { const v = p[k]; if (v === null) delete o[k]; else if (isObj(v) && isObj(o[k])) o[k] = deepMerge(o[k], v); else o[k] = v; }
+    return o;
+  }
+  function fail(error) { if (!error) return; const e = new Error(error.message || "Save failed"); e.code = /row-level security|permission/i.test(error.message || "") ? "invalid_argument" : "unknown"; throw e; }
+
+  function makeDb(sb, me) {
+    const coach = !me.athlete;
+
+    /* ---- live updates: refetch when a table changes ---- */
+    const listeners = {};
+    const pending = {};
+    const notify = table => { clearTimeout(pending[table]); pending[table] = setTimeout(() => (listeners[table] || new Set()).forEach(f => f()), 250); };
+    const channels = {};
+    function watch(table, fn) {
+      (listeners[table] = listeners[table] || new Set()).add(fn);
+      if (!channels[table]) channels[table] = sb.channel("jag-" + table).on("postgres_changes", { event: "*", schema: "public", table }, () => notify(table)).subscribe();
+      return () => listeners[table].delete(fn);
+    }
+
+    /* ---- athletes <-> profiles ---- */
+    const GEN_IN = { Girls: "F", Boys: "M", F: "F", M: "M", W: "F" }, GEN_OUT = { F: "Girls", M: "Boys" };
+    const COLS = ["first", "last", "gender", "grade", "groups", "status", "sid"];
+    function toRow(d) {
+      const r = {}, extra = {};
+      for (const k in d) if (!COLS.includes(k)) extra[k] = d[k];
+      if ("first" in d) r.first_name = String(d.first || "");
+      if ("last" in d) r.last_name = String(d.last || "");
+      if ("gender" in d) r.gender = GEN_IN[d.gender] || null;
+      if ("grade" in d) { const n = parseInt(d.grade, 10); r.grade = isNaN(n) ? null : n; extra.gradeText = isNaN(n) && d.grade ? String(d.grade) : null; }
+      if ("groups" in d) r.groups = Array.isArray(d.groups) ? d.groups : [];
+      if ("status" in d) r.active = d.status !== "inactive";
+      return { r, extra, sid: "sid" in d ? (d.sid == null ? "" : String(d.sid)) : undefined };
+    }
+    function fromRow(p, sid) {
+      const x = Object.assign({}, p.extra || {}), gt = x.gradeText; delete x.gradeText;
+      return Object.assign(x, {
+        first: p.first_name || "", last: p.last_name || "", gender: GEN_OUT[p.gender] || "",
+        grade: gt || (p.grade == null ? "" : String(p.grade)), groups: p.groups || [],
+        status: p.active ? "active" : "inactive", sid: sid || "",
+        createdAt: x.createdAt || Date.parse(p.created_at) || 0, username: p.username
+      });
+    }
+    async function sids() {
+      if (!coach) return {};
+      const { data } = await sb.from("profile_private").select("profile_id, student_id");
+      const o = {}; (data || []).forEach(r => { o[r.profile_id] = r.student_id || ""; }); return o;
+    }
+    const SEL = "id, username, first_name, last_name, gender, grade, groups, active, extra, created_at";
+    async function saveSid(id, sid) {
+      if (sid === undefined || !coach) return;
+      const { error } = await sb.from("profile_private").upsert({ profile_id: id, student_id: sid || null }, { onConflict: "profile_id" }); fail(error);
+    }
+    const ATH = {
+      tables: ["profiles"],
+      async list() {
+        const [{ data, error }, s] = await Promise.all([sb.from("profiles").select(SEL).eq("role", "athlete"), sids()]);
+        if (error) throw error;
+        return (data || []).map(p => ({ id: p.id, data: fromRow(p, s[p.id]) }));
+      },
+      async get(id) {
+        if (!uuidRe.test(id)) return null;
+        const { data } = await sb.from("profiles").select(SEL).eq("id", id).eq("role", "athlete").maybeSingle();
+        if (!data) return null; const s = await sids(); return fromRow(data, s[id]);
+      },
+      async add(d) {
+        const { r, extra, sid } = toRow(d);
+        const { data, error } = await sb.from("profiles").insert(Object.assign(r, { role: "athlete", extra: deepMerge({}, extra) })).select("id").single(); fail(error);
+        await saveSid(data.id, sid); return data.id;
+      },
+      async set(id, d) {
+        if (!uuidRe.test(id) || !(await this.get(id))) return this.add(d);
+        const { r, extra, sid } = toRow(d);
+        const { error } = await sb.from("profiles").update(Object.assign(r, { extra: deepMerge({}, extra) })).eq("id", id); fail(error);
+        await saveSid(id, sid); return id;
+      },
+      async update(id, patch) {
+        const { r, extra, sid } = toRow(patch);
+        if (Object.keys(extra).length) {
+          const { data } = await sb.from("profiles").select("extra").eq("id", id).maybeSingle();
+          r.extra = deepMerge((data && data.extra) || {}, extra);
+        }
+        if (Object.keys(r).length) { const { error } = await sb.from("profiles").update(r).eq("id", id); fail(error); }
+        await saveSid(id, sid);
+      },
+      async del(id) { const { error } = await sb.from("profiles").delete().eq("id", id); fail(error); }
+    };
+
+    /* ---- sign-up answers: one row per athlete, shown to the app as rsvp/{event} {a:{athlete: answer}} ---- */
+    const RS = {
+      tables: ["app_docs"],
+      async rows(ev) {
+        let q = sb.from("app_docs").select("id, data").eq("collection", "rsvp_ans");
+        if (ev) q = q.eq("data->>ev", ev);
+        const { data, error } = await q; if (error) throw error; return data || [];
+      },
+      async list() {
+        const by = {};
+        (await this.rows()).forEach(r => { const d = r.data || {}; if (!d.ev || !d.aid) return; (by[d.ev] = by[d.ev] || {})[d.aid] = d.v; });
+        return Object.keys(by).map(ev => ({ id: ev, data: { a: by[ev] } }));
+      },
+      async get(ev) { const a = {}; (await this.rows(ev)).forEach(r => { a[r.data.aid] = r.data.v; }); return Object.keys(a).length ? { a } : null; },
+      async put(ev, map) {
+        const up = [], gone = [];
+        for (const aid in map) { if (map[aid] == null) gone.push(ev + "|" + aid); else up.push({ collection: "rsvp_ans", id: ev + "|" + aid, data: { ev, aid, v: map[aid] } }); }
+        if (up.length) { const { error } = await sb.from("app_docs").upsert(up, { onConflict: "collection,id" }); fail(error); }
+        if (gone.length) { const { error } = await sb.from("app_docs").delete().eq("collection", "rsvp_ans").in("id", gone); fail(error); }
+      },
+      async update(ev, patch) { await this.put(ev, (patch && patch.a) || {}); },
+      async set(ev, d) {
+        const map = Object.assign({}, (d && d.a) || {});
+        (await this.rows(ev)).forEach(r => { if (!(r.data.aid in map)) map[r.data.aid] = null; });
+        await this.put(ev, map); return ev;
+      },
+      async add() { throw new Error("not supported"); },
+      async del(ev) { const { error } = await sb.from("app_docs").delete().eq("collection", "rsvp_ans").eq("data->>ev", ev); fail(error); }
+    };
+
+    /* ---- every other collection: app_docs ---- */
+    const DOCS = c => ({
+      tables: ["app_docs"],
+      async list() {
+        const { data, error } = await sb.from("app_docs").select("id, data").eq("collection", c);
+        if (error) throw error; return (data || []).map(r => ({ id: r.id, data: r.data || {} }));
+      },
+      async get(id) { const { data } = await sb.from("app_docs").select("data").eq("collection", c).eq("id", id).maybeSingle(); return data ? data.data || {} : null; },
+      async set(id, d) { const { error } = await sb.from("app_docs").upsert({ collection: c, id, data: d || {}, updated_at: new Date().toISOString() }, { onConflict: "collection,id" }); fail(error); return id; },
+      async update(id, patch) { const { error } = await sb.rpc("app_docs_update", { c, i: id, patch: patch || {} }); fail(error); },
+      async add(d) { const id = newId(); const { error } = await sb.from("app_docs").insert({ collection: c, id, data: d || {} }); fail(error); return id; },
+      async del(id) { const { error } = await sb.from("app_docs").delete().eq("collection", c).eq("id", id); fail(error); }
+    });
+    const back = {};
+    const backend = c => back[c] || (back[c] = c === "athletes" ? ATH : c === "rsvp" ? RS : DOCS(c));
+
+    /* ---- Firestore-like wrappers the app uses ---- */
+    const snapDoc = (id, data) => ({ id, exists: data != null, data: () => (data == null ? undefined : data) });
+    const done = (c, run) => async (...a) => { const b = backend(c); const out = await run(b, ...a); b.tables.forEach(notify); return out; };
+    function live(c, fetch, cb, err) {
+      let on = true;
+      const run = () => fetch().then(v => { if (on) cb(v); }, e => { if (on && err) err(e); });
+      const offs = backend(c).tables.map(t => watch(t, run));
+      run();
+      return () => { on = false; offs.forEach(f => f()); };
+    }
+    function docRef(c, id) {
+      return {
+        id, path: c + "/" + id,
+        get: async () => snapDoc(id, await backend(c).get(id)),
+        set: done(c, (b, d) => b.set(id, d)),
+        update: done(c, (b, p) => b.update(id, p)),
+        delete: done(c, b => b.del(id)),
+        acquire: async () => ({ acquired: true }),
+        release: async () => true,
+        onSnapshot: (cb, err) => live(c, async () => snapDoc(id, await backend(c).get(id)), cb, err)
+      };
+    }
+    function colRef(c, max) {
+      const fetch = async () => {
+        let rows = await backend(c).list(); if (max) rows = rows.slice(0, max);
+        const docs = rows.map(r => snapDoc(r.id, r.data));
+        return { docs, size: docs.length, empty: !docs.length, forEach: f => docs.forEach(f), metadata: { fromCache: false, hasPendingWrites: false } };
+      };
+      return {
+        id: c,
+        doc: id => docRef(c, id || newId()),
+        limit: n => colRef(c, n),
+        get: fetch,
+        add: async d => { const id = await done(c, b => b.add(d))(); return docRef(c, id); },
+        onSnapshot: (cb, err) => live(c, fetch, cb, err)
+      };
+    }
+    return {
+      collection: colRef,
+      doc: path => { const i = path.indexOf("/"); return docRef(path.slice(0, i), path.slice(i + 1)); }
+    };
+  }
+
+  /* ===================== the "user" tool (who's signed in) ===================== */
+  function makeUser(sb, me) {
+    return {
+      id: async () => me.id,
+      isOwner: async () => me.isHead,
+      canEdit: async () => !me.athlete,
+      profiles: async ids => {
+        const { data } = await sb.from("profiles").select("id, first_name, last_name, username").in("id", (ids || []).filter(i => uuidRe.test(i)));
+        const o = {}; (data || []).forEach(p => { o[p.id] = { name: ((p.first_name || "") + " " + (p.last_name || "")).trim() || p.username }; }); return o;
+      }
+    };
+  }
+
+  /* ===================== the "downloads" tool (save a file) ===================== */
+  const DOWNLOADS = {
+    save: async ({ filename, data, mimeType }) => {
+      const blob = data instanceof Blob ? data : new Blob([data], { type: mimeType || "application/octet-stream" });
+      const url = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = url; a.download = filename || "download"; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000); return true;
+    }
+  };
+
+  /* ===================== coach: an athlete's login (shown on their page) ===================== */
+  const loginCache = {};
+  async function fillLogin(J, pid, box) {
+    if (!box || !JAG.me || JAG.me.athlete || !uuidRe.test(pid)) return;
+    const draw = info => {
+      if (!document.body.contains(box)) return;
+      box.hidden = false;
+      box.innerHTML = '<h3>Login</h3><div class="li"><span>Username</span><span class="r"><b>' + escH(info.username) + '</b></span></div>' +
+        (info.signedUp
+          ? '<div class="li"><span>Account</span><span class="r">Set up</span></div><button class="btn ghost small" type="button" data-jagreset="' + pid + '">Reset password</button>'
+          : '<div class="li"><span>Setup code</span><span class="r"><b class="num">' + escH(info.code || "None") + '</b></span></div><button class="btn ghost small" type="button" data-jagcode="' + pid + '">New setup code</button>');
+    };
+    const c = loginCache[pid];
+    if (c && Date.now() - c.t < 30000) return draw(c.v);
+    const [{ data: p }, { data: pp }] = await Promise.all([
+      J.sb.from("profiles").select("username, user_id").eq("id", pid).maybeSingle(),
+      J.sb.from("profile_private").select("setup_code").eq("profile_id", pid).maybeSingle()
+    ]);
+    if (!p) return;
+    const v = { username: p.username, signedUp: !!p.user_id, code: pp && pp.setup_code };
+    loginCache[pid] = { t: Date.now(), v }; draw(v);
+  }
+  const escH = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  document.addEventListener("click", async e => {
+    if (e.target.closest && e.target.closest("[data-jagout]") && JAG.signOut) { JAG.signOut(); return; }
+    if (e.target.closest && e.target.closest("[data-jagpw]") && JAG.changePassword) { JAG.changePassword(); return; }
+    const r = e.target.closest && e.target.closest("[data-jagreset],[data-jagcode]"); if (!r || !JAG.me || JAG.me.athlete) return;
+    const J = await LIB, box = r.closest("section") || r.parentNode;
+    if (r.dataset.jagcode) {
+      try { await J.newSetupCode(r.dataset.jagcode); delete loginCache[r.dataset.jagcode]; fillLogin(J, r.dataset.jagcode, box); } catch (x) { alert("Couldn't make a new code: " + x.message); }
+      return;
+    }
+    const pid = r.dataset.jagreset, p = prompt("Temporary password for them (at least 8 characters). They can change it after signing in.");
+    if (p == null) return;
+    if (p.length < 8) { alert("Password needs at least 8 characters."); return; }
+    try { await J.resetPassword(pid, p); alert("Done. Give them the temporary password."); } catch (x) { alert("Couldn't reset it: " + x.message); }
+  });
+
+  /* ===================== hand the tools to the app ===================== */
+  window.claude = window.claude || {};
+  window.claude.use = name => signedIn.then(t => t[name] || null);
+})();
