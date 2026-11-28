@@ -1,0 +1,94 @@
+name: Run an encrypted SQL file on Supabase
+
+# For data that must not sit in this public repo as plain text (student names).
+#   mode=keygen  makes a key pair on the runner, keeps the private key inside the
+#                Supabase database (schema "private", not reachable from the app),
+#                and prints only the public key.
+#   mode=run     reads the private key back from the database, decrypts
+#                <name>.key.enc + <name>.sql.enc from supabase/private/, runs the SQL,
+#                prints only the result row, then deletes the private key.
+# Nothing decrypted is ever printed. Errors are shortened so no row data reaches the log.
+
+on:
+  push:
+    branches: [track-hub-app]
+    paths: [".github/workflows/run-private-sql.yml"]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "keygen or run"
+        required: true
+        default: run
+      name:
+        description: "File name in supabase/private/ (without .sql.enc)"
+        required: true
+        default: hub
+
+jobs:
+  run:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: qgfiswvzgtnqpzxcryic
+      MODE: ${{ inputs.mode }}
+      NAME: ${{ inputs.name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run
+        run: |
+          set +x
+          umask 077
+          case "$NAME" in *[!a-z0-9-]*|"") echo "Bad name"; exit 1;; esac
+          W=$(mktemp -d)
+          q() {  # q <sql file> <out file>  -> prints HTTP code only
+            jq -Rs '{query: .}' "$1" > "$W/body.json"
+            curl -s -o "$2" -w "%{http_code}" -X POST \
+              -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
+              --data @"$W/body.json" "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query"
+            rm -f "$W/body.json"
+          }
+          short_err() { jq -r '.message // .error // "unknown error"' "$1" 2>/dev/null | head -1 | sed -E 's/LINE [0-9]+:.*//; s/\(.*\)/(…)/g; s/"[^"]*"/"…"/g' | cut -c1-160; }
+
+          if [ "$MODE" = keygen ]; then
+            openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:4096 -out "$W/priv.pem" 2>/dev/null
+            openssl pkey -in "$W/priv.pem" -pubout -out "$W/pub.pem"
+            {
+              echo "create schema if not exists private;"
+              echo "revoke all on schema private from public, anon, authenticated;"
+              echo "create table if not exists private.transfer_keys (name text primary key, pem text not null, made_at timestamptz not null default now());"
+              echo "revoke all on private.transfer_keys from public, anon, authenticated;"
+              printf "insert into private.transfer_keys (name, pem) values ('%s', \$pem\$" "$NAME"
+              cat "$W/priv.pem"
+              echo "\$pem\$) on conflict (name) do update set pem = excluded.pem, made_at = now();"
+              echo "select 'saved' as status;"
+            } > "$W/key.sql"
+            code=$(q "$W/key.sql" "$W/out.json"); rm -f "$W/key.sql" "$W/priv.pem"
+            echo "HTTP $code"
+            [ "$code" -lt 300 ] || { short_err "$W/out.json"; exit 1; }
+            echo "PUBLIC KEY BEGIN"; cat "$W/pub.pem"; echo "PUBLIC KEY END"
+            exit 0
+          fi
+
+          [ "$MODE" = run ] || { echo "mode must be keygen or run"; exit 1; }
+          K="supabase/private/$NAME.key.enc"; S="supabase/private/$NAME.sql.enc"
+          test -f "$K" && test -f "$S" || { echo "Missing $K or $S"; exit 1; }
+          echo "select pem from private.transfer_keys where name = '$NAME';" > "$W/get.sql"
+          code=$(q "$W/get.sql" "$W/key.json")
+          [ "$code" -lt 300 ] || { echo "HTTP $code reading the key"; short_err "$W/key.json"; exit 1; }
+          jq -r '.[0].pem // empty' "$W/key.json" > "$W/priv.pem"; rm -f "$W/key.json"
+          test -s "$W/priv.pem" || { echo "No key saved for $NAME. Run mode=keygen first."; exit 1; }
+          base64 -d "$K" > "$W/k.bin"
+          openssl pkeyutl -decrypt -inkey "$W/priv.pem" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$W/k.bin" -out "$W/k" \
+            || { echo "Could not open the key file"; exit 1; }
+          base64 -d "$S" | openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass file:"$W/k" -out "$W/run.sql" \
+            || { echo "Could not open the SQL file"; exit 1; }
+          rm -f "$W/priv.pem" "$W/k" "$W/k.bin"
+          code=$(q "$W/run.sql" "$W/out.json"); rm -f "$W/run.sql"
+          echo "HTTP $code"
+          if [ "$code" -ge 300 ]; then short_err "$W/out.json"; exit 1; fi
+          jq -c '.[0].result // "done"' "$W/out.json" 2>/dev/null || echo "done"
+          echo "delete from private.transfer_keys where name = '$NAME'; select 'key deleted' as status;" > "$W/del.sql"
+          code=$(q "$W/del.sql" "$W/out.json"); echo "Key delete: HTTP $code"
+          rm -rf "$W"
