@@ -13,32 +13,40 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 // Must match LOGIN_DOMAIN in app/jaguars-config.js
 const LOGIN_DOMAIN = "jvhs-track.app";
 
-const URL = Deno.env.get("SUPABASE_URL")!;
+const URL = Deno.env.get("SUPABASE_URL") ?? "";
 
-// Supabase provides the admin key automatically. Newer projects give it as
-// SUPABASE_SECRET_KEYS (a JSON list of named keys); older ones as SUPABASE_SERVICE_ROLE_KEY.
+// Supabase gives this function its admin key automatically. Newer projects
+// provide SUPABASE_SECRET_KEYS (JSON, shape varies); older ones
+// SUPABASE_SERVICE_ROLE_KEY. Look through whatever is there for a usable key.
+function allStrings(v: unknown, out: string[] = []): string[] {
+  if (typeof v === "string") out.push(v);
+  else if (Array.isArray(v)) v.forEach((x) => allStrings(x, out));
+  else if (v && typeof v === "object") Object.values(v).forEach((x) => allStrings(x, out));
+  return out;
+}
 function adminKey(): string {
+  const found: string[] = [];
   const raw = Deno.env.get("SUPABASE_SECRET_KEYS");
   if (raw) {
-    try {
-      const keys = JSON.parse(raw);
-      if (typeof keys === "string" && keys) return keys;
-      if (Array.isArray(keys) && keys.length) return typeof keys[0] === "string" ? keys[0] : keys[0].key ?? keys[0].api_key;
-      if (keys && typeof keys === "object") {
-        const v = keys.default ?? Object.values(keys)[0];
-        if (typeof v === "string" && v) return v;
-      }
-    } catch {
-      if (raw.startsWith("sb_secret_")) return raw;
-    }
+    try { allStrings(JSON.parse(raw), found); } catch { found.push(raw); }
   }
-  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY") ?? "";
+  const secret = found.find((k) => k.startsWith("sb_secret_"));
+  if (secret) return secret;
+  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY");
+  if (legacy) return legacy;
+  return found.find((k) => k.startsWith("eyJ")) ?? "";
 }
-const ADMIN_KEY = adminKey();
 
-const admin = createClient(URL, ADMIN_KEY, {
-  auth: { autoRefreshToken: false, persistSession: false },
-});
+// Made on first use, so a setup problem shows as a readable error instead of a crash
+let adminClient: ReturnType<typeof createClient> | null = null;
+function getAdmin() {
+  if (!adminClient) {
+    const key = adminKey();
+    if (!URL || !key) throw new Error("the function can't find its admin key");
+    adminClient = createClient(URL, key, { auth: { autoRefreshToken: false, persistSession: false } });
+  }
+  return adminClient;
+}
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -58,6 +66,7 @@ const slug = (u: string) =>
 const loginEmail = (username: string) => `${slug(username)}@${LOGIN_DOMAIN}`;
 
 async function callerIsCoach(req: Request): Promise<boolean> {
+  const admin = getAdmin();
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token) return false;
   const { data, error } = await admin.auth.getUser(token);
@@ -72,6 +81,16 @@ async function callerIsCoach(req: Request): Promise<boolean> {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  try {
+    return await handle(req);
+  } catch (e) {
+    console.error("accounts failed", e);
+    return reply(500, { error: "Server setup problem: " + ((e as Error)?.message || String(e)) });
+  }
+});
+
+async function handle(req: Request): Promise<Response> {
+  const admin = getAdmin();
   if (req.method !== "POST") return reply(405, { error: "POST only" });
 
   let body: Record<string, string>;
@@ -89,7 +108,6 @@ Deno.serve(async (req) => {
     if (!username || !code) return reply(400, { error: "Enter your username and setup code." });
     if (password.length < 8) return reply(400, { error: "Password needs at least 8 characters." });
 
-    if (!ADMIN_KEY) return reply(500, { error: "Server setup problem: the function has no admin key." });
     const { data: people, error: findErr } = await admin
       .from("profiles")
       .select("id, username, user_id, active, profile_private(setup_code)")
@@ -154,4 +172,6 @@ Deno.serve(async (req) => {
   }
 
   return reply(400, { error: "Unknown action" });
-});
+}
+
+// ---- end of file ----
