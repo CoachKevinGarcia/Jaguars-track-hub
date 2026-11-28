@@ -1,0 +1,76 @@
+name: Set up phone notifications
+
+# Runs database update 3, makes the notification keys once (kept only in
+# Supabase's function secrets), refreshes the secret the database uses to
+# call the "push" function, deploys "push" and checks the whole path.
+# Nothing secret is printed.
+
+on:
+  push:
+    branches: [track-hub-app]
+    paths: [".github/workflows/setup-push.yml", "supabase/supabase-update-3.sql"]
+  workflow_dispatch:
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: qgfiswvzgtnqpzxcryic
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Database update 3
+        run: |
+          jq -Rs '{query: .}' supabase/supabase-update-3.sql > body.json
+          code=$(curl -s -o out.json -w "%{http_code}" -X POST \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
+            --data @body.json "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query")
+          echo "HTTP $code"; jq . out.json 2>/dev/null || cat out.json
+          [ "$code" -lt 300 ]
+
+      - name: Notification keys and database secret
+        run: |
+          set -e
+          names=$(supabase secrets list --project-ref "$PROJECT_REF" -o json | jq -r '.[].name')
+          if echo "$names" | grep -qx VAPID_PRIVATE_KEY && echo "$names" | grep -qx VAPID_PUBLIC_KEY; then
+            echo "Notification keys already saved; keeping them (phones stay signed up)."
+          else
+            keys=$(npx --yes web-push@3.6.7 generate-vapid-keys --json)
+            pub=$(echo "$keys" | jq -r .publicKey); priv=$(echo "$keys" | jq -r .privateKey)
+            echo "::add-mask::$priv"
+            supabase secrets set --project-ref "$PROJECT_REF" "VAPID_PUBLIC_KEY=$pub" "VAPID_PRIVATE_KEY=$priv" > /dev/null
+            echo "Made and saved new notification keys."
+          fi
+          hook=$(openssl rand -hex 32)
+          echo "::add-mask::$hook"
+          supabase secrets set --project-ref "$PROJECT_REF" "PUSH_HOOK_SECRET=$hook" > /dev/null
+          printf "insert into private.settings (key, value) values ('push_hook_secret', '%s') on conflict (key) do update set value = excluded.value; select 'saved' as status;" "$hook" \
+            | jq -Rs '{query: .}' > body.json
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
+            --data @body.json "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query")
+          rm -f body.json
+          echo "Database secret saved: HTTP $code"; [ "$code" -lt 300 ]
+          echo "Function secrets now: $(supabase secrets list --project-ref "$PROJECT_REF" -o json | jq -r '[.[].name] | join(", ")')"
+
+      - name: Deploy push (Verify JWT off; it checks its own secret)
+        run: supabase functions deploy push --no-verify-jwt --project-ref "$PROJECT_REF" --yes
+
+      - name: Check it works
+        run: |
+          F="https://$PROJECT_REF.supabase.co/functions/v1/push"
+          q() { jq -n --arg s "$1" '{query: $s}' | curl -s -X POST -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data @- "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query"; }
+          sleep 20
+          echo "Public key for phones (should show a key):"
+          curl -s -X POST -H "Content-Type: application/json" -d '{"action":"key"}' "$F" | jq '{has_key: (.key != null), length: (.key // "" | length), error}'
+          echo "Call without the secret (should be 401):"
+          curl -s -o /dev/null -w "HTTP %{http_code}\n" -X POST -H "Content-Type: application/json" -d '{"action":"message","id":0}' "$F"
+          echo "Database calls the function with its secret (should be 200 and 'no such message'):"
+          q "select private.call_push('{\"action\":\"message\",\"id\":0}'::jsonb); select 'called' as status;" | jq -c .
+          sleep 8
+          q "select status_code, left(content, 120) as content, error_msg from net._http_response order by created desc limit 1;" | jq .

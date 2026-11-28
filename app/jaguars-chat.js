@@ -6,6 +6,7 @@
 // "chat-<room id>", and JagChat.hide() for any other screen.
 
 import * as J from "./jaguars-data.js";
+import * as P from "./jaguars-push.js";
 
 const sb = J.sb;
 const $ = (s, r = document) => r.querySelector(s);
@@ -20,6 +21,8 @@ const ICON = {
   send: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  belloff: '<path d="M6 16V11a6 6 0 0 1 9.2-5.1M18 11v5l1.5 2H8"/><path d="M10 20.5a2 2 0 0 0 4 0"/><path d="M4 4l16 16"/>',
 };
 const svg = (k, size = 22, sw = 2.2) =>
   `<svg aria-hidden="true" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
@@ -40,6 +43,7 @@ const C = {
   photo: null,         // File picked for the next message
   urls: {},            // photo path -> signed url
   sending: false,
+  muted: new Set(),    // chats you muted
 };
 let started = null, listTimer = 0, readTimer = 0, channel = null;
 
@@ -141,8 +145,9 @@ function start() {
     if (window.JAG) await window.JAG.ready;
     C.me = J.currentUser();
     if (!C.me) return;
-    await Promise.all([loadPeople(), loadList(), loadAnn()]);
+    await Promise.all([loadPeople(), loadList(), loadAnn(), P.mutedRooms().then((m) => { C.muted = m; }).catch(() => {})]);
     listen();
+    P.refresh();
     nav();
   })().catch((e) => { console.error("chat failed to start", e); started = null; });
   return started;
@@ -210,7 +215,7 @@ function paintList() {
   const sec = (h, rows) => rows.length ? `<h2 class="jc-sec">${h}</h2><div class="jc-list">${rows.map(row).join("")}</div>` : "";
   const ann = C.ann.slice(0, 2);
   el.innerHTML =
-    `<header class="jc-top"><h1>Chat</h1><button type="button" class="jc-plus" data-jc="new" aria-label="New message">${svg("plus", 24)}</button></header>` +
+    `<header class="jc-top"><h1>Chat</h1><div class="jc-tb"><button type="button" class="jc-plus ghost" data-jc="notify" aria-label="Notifications">${svg("bell", 22)}</button><button type="button" class="jc-plus" data-jc="new" aria-label="New message">${svg("plus", 24)}</button></div></header>` +
     (ann.length ? `<div class="jc-ann">${ann.map((a) => { const l = annLines(a); return `<div class="jc-flag"><b>${esc(l.head)}</b>${l.rest ? `<span>${esc(l.rest)}</span>` : ""}</div>`; }).join("")}` +
       `<button type="button" class="jc-hist" data-jc="history">History</button></div>` : "") +
     (C.loaded ? "" : `<p class="jc-wait" role="status" aria-label="Loading"></p>`) +
@@ -274,7 +279,7 @@ function shell(r) {
   const sub = roomSub(r);
   const subEl = sub ? (r.kind === "group" ? `<button type="button" class="jc-sub" data-jc="members">${esc(sub)}</button>` : `<div class="jc-sub">${esc(sub)}</div>`) : "";
   return `<header class="jc-head"><a class="jc-back" href="#chat" aria-label="Back to Chat">${svg("back", 26, 2.4)}</a>` +
-    `<div class="jc-ht"><h1>${esc(roomTitle(r))}</h1>${subEl}</div></header>` +
+    `<div class="jc-ht"><h1>${esc(roomTitle(r))}</h1>${subEl}</div>${muteBtn(r)}</header>` +
     `<main id="jc-msgs" class="jc-msgs" aria-live="polite"></main>` +
     (canPost(r) ?
       `<div id="jc-pick" class="jc-pick" hidden></div><p id="jc-err" class="jc-err" role="alert" hidden></p>` +
@@ -282,6 +287,10 @@ function shell(r) {
       `<label class="jc-ph" aria-label="Add photo">${svg("photo", 22, 2)}<input type="file" id="jc-file" accept="image/*" hidden></label>` +
       `<input type="text" id="jc-text" aria-label="Message" placeholder="Message" enterkeyhint="send" maxlength="2000">` +
       `<button type="submit" class="jc-send" aria-label="Send">${svg("send", 22)}</button></form>` : "");
+}
+function muteBtn(r) {
+  const on = C.muted.has(r.id);
+  return `<button type="button" class="jc-back jc-mute" data-jc="mute" aria-pressed="${on}" aria-label="${on ? "Unmute this chat" : "Mute this chat"}">${svg(on ? "belloff" : "bell", 22, 2)}</button>`;
 }
 function bubble(m, r) {
   const mine = m.sender_id === C.me.id;
@@ -417,6 +426,22 @@ function personRow(p, mode) {
   return `<button type="button" class="jc-row jc-pr" data-jc="dm" data-id="${esc(p.id)}" data-q="${esc(personName(p.id).toLowerCase())}">${inner}</button>`;
 }
 
+async function notifySheet() {
+  const box = (id, label, on, dis = false) => `<label class="jc-chk jc-set"><span>${esc(label)}</span><input type="checkbox" id="${id}"${on ? " checked" : ""}${dis ? " disabled" : ""}></label>`;
+  sheet(sheetHead("Notifications") + `<div id="jc-nbody"><p class="jc-wait" role="status" aria-label="Loading"></p></div>`);
+  let html = "";
+  if (P.needsHomeScreen()) html = `<p class="jc-note">On iPhone, add the app to your Home Screen first: tap Share, then Add to Home Screen. Open it from there.</p>`;
+  else if (!P.supported()) html = `<p class="jc-note">This browser can't show notifications.</p>`;
+  else {
+    const [on, s] = await Promise.all([P.phoneIsOn().catch(() => false), P.settings().catch(() => ({ messages: true, announcements: true }))]);
+    html = box("jc-n-phone", "This phone", on, P.blocked()) +
+      (P.blocked() ? `<p class="jc-note">Notifications are blocked for this app in your phone's settings.</p>` : "") +
+      box("jc-n-msg", "Messages", s.messages) + box("jc-n-ann", "Announcements", s.announcements) +
+      `<p id="jc-gerr" class="jc-err" role="alert" hidden></p>`;
+  }
+  const b = $("#jc-nbody"); if (b) b.innerHTML = html;
+}
+
 function newMenu() {
   if (!isCoach()) return pickDM();
   sheet(sheetHead("New") +
@@ -500,6 +525,14 @@ document.addEventListener("click", async (e) => {
   const k = t.dataset.jc;
   if (k === "close") { closeSheet(); return; }
   if (k === "new") { newMenu(); return; }
+  if (k === "notify") { notifySheet(); return; }
+  if (k === "mute") {
+    const id = C.room, on = !C.muted.has(id);
+    t.disabled = true;
+    try { await P.setMuted(id, on); if (on) C.muted.add(id); else C.muted.delete(id); const r = curRoom(); if (r) t.outerHTML = muteBtn(r); }
+    catch (x) { t.disabled = false; alert(x.message); }
+    return;
+  }
   if (k === "pickdm") { pickDM(); return; }
   if (k === "newgroup") { newGroup(); return; }
   if (k === "newann") { history(true); return; }
@@ -567,6 +600,19 @@ document.addEventListener("input", (e) => {
   if (e.target.classList && e.target.classList.contains("jc-search")) filterRows(e.target);
 });
 document.addEventListener("change", async (e) => {
+  if (e.target.id === "jc-n-phone") {
+    const c = e.target; c.disabled = true; formErr("");
+    try { if (c.checked) await P.turnOnPhone(); else await P.turnOffPhone(); }
+    catch (x) { c.checked = !c.checked; formErr(x.message); }
+    c.disabled = P.blocked();
+    return;
+  }
+  if (e.target.id === "jc-n-msg" || e.target.id === "jc-n-ann") {
+    const c = e.target; formErr("");
+    try { await P.saveSettings({ messages: $("#jc-n-msg").checked, announcements: $("#jc-n-ann").checked }); }
+    catch (x) { c.checked = !c.checked; formErr(x.message); }
+    return;
+  }
   if (e.target.id === "jc-file") {
     const f = e.target.files && e.target.files[0];
     e.target.value = "";

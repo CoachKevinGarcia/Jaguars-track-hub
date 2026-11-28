@@ -1,4 +1,4 @@
-name: Deploy accounts function to Supabase
+name: Deploy the Edge Functions to Supabase (accounts, push)
 
 on:
   push:
@@ -36,6 +36,10 @@ jobs:
       - name: Deploy accounts (Verify JWT off)
         if: steps.token.outputs.ready == 'true'
         run: supabase functions deploy accounts --no-verify-jwt --project-ref "$PROJECT_REF" --yes
+
+      - name: Deploy push (Verify JWT off; it checks its own secret)
+        if: steps.token.outputs.ready == 'true'
+        run: supabase functions deploy push --no-verify-jwt --project-ref "$PROJECT_REF" --yes
 
       - name: Check the deployed function
         if: steps.token.outputs.ready == 'true'
