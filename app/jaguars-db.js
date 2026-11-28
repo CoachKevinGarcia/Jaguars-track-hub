@@ -14,6 +14,7 @@
   const CSS = `
   #jag-login{position:fixed;inset:0;z-index:9999;background:#0f1a33;color:#fff;display:flex;align-items:center;justify-content:center;padding:16px;font:15px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:auto}
   #jag-login .box{width:100%;max-width:360px;background:#fff;color:#14203d;border-radius:14px;padding:22px 20px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  #jag-login .logo{width:150px;aspect-ratio:360/149;margin:0 auto 14px;background:#14203d;-webkit-mask:url(app/jaguar-leap.png) center/contain no-repeat;mask:url(app/jaguar-leap.png) center/contain no-repeat}
   #jag-login h1{font-size:20px;margin:0 0 2px}
   #jag-login .sub{color:#5b6684;margin:0 0 16px;font-size:13px}
   #jag-login label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}
@@ -34,7 +35,7 @@
     const draw = (mode, err) => {
       const setup = mode === "setup";
       box.innerHTML = '<form class="box" autocomplete="on" novalidate>' +
-        '<h1>Jaguars Track &amp; Field</h1><p class="sub">' + (setup ? "First-time setup" : "Sign in") + '</p>' +
+        '<div class="logo" role="img" aria-label="Jaguars"></div><h1>Jaguars Track &amp; Field</h1><p class="sub">' + (setup ? "First-time setup" : "Sign in") + '</p>' +
         '<label for="jl-user">Username</label><input id="jl-user" name="username" autocomplete="username" autocapitalize="words" required>' +
         (setup ? '<label for="jl-code">Setup code</label><input id="jl-code" autocomplete="one-time-code" autocapitalize="characters" maxlength="12" required>' : '') +
         '<label for="jl-pass">' + (setup ? "Make a password" : "Password") + '</label><input id="jl-pass" type="password" autocomplete="' + (setup ? "new-password" : "current-password") + '" required>' +
@@ -348,6 +349,23 @@
     if (p.length < 8) { alert("Password needs at least 8 characters."); return; }
     try { await J.resetPassword(pid, p); alert("Done. Give them the temporary password."); } catch (x) { alert("Couldn't reset it: " + x.message); }
   });
+
+  /* ===================== head coach: the other coaches' logins (on the Coach page) ===================== */
+  JAG.fillCoaches = async el => {
+    if (!el || !JAG.me || !JAG.me.isHead) return;
+    const J = await LIB;
+    const [{ data: cs }, { data: pp }] = await Promise.all([
+      J.sb.from("profiles").select("id, username, user_id").eq("role", "coach").eq("active", true).neq("id", JAG.me.id).order("username"),
+      J.sb.from("profile_private").select("profile_id, setup_code")
+    ]);
+    if (!cs || !cs.length || !document.body.contains(el)) return;
+    const code = {}; (pp || []).forEach(r => { code[r.profile_id] = r.setup_code; });
+    const old = el.querySelector("#jag-coaches"); if (old) old.remove();
+    const sec = document.createElement("section"); sec.className = "card"; sec.id = "jag-coaches";
+    sec.innerHTML = "<h3>Coaches</h3>" + cs.map(c => '<div class="li"><span>' + escH(c.username) + '</span><span class="r">' +
+      (c.user_id ? "Set up" : '<b class="num">' + escH(code[c.id] || "None") + "</b>") + "</span></div>").join("");
+    el.appendChild(sec);
+  };
 
   /* ===================== hand the tools to the app ===================== */
   window.claude = window.claude || {};
