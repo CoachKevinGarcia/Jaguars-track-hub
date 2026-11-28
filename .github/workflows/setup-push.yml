@@ -43,12 +43,12 @@ jobs:
             keys=$(npx --yes web-push@3.6.7 generate-vapid-keys --json)
             pub=$(echo "$keys" | jq -r .publicKey); priv=$(echo "$keys" | jq -r .privateKey)
             echo "::add-mask::$priv"
-            supabase secrets set --project-ref "$PROJECT_REF" "VAPID_PUBLIC_KEY=$pub" "VAPID_PRIVATE_KEY=$priv" > /dev/null
+            supabase secrets set --yes --project-ref "$PROJECT_REF" "VAPID_PUBLIC_KEY=$pub" "VAPID_PRIVATE_KEY=$priv" > /dev/null
             echo "Made and saved new notification keys."
           fi
           hook=$(openssl rand -hex 32)
           echo "::add-mask::$hook"
-          supabase secrets set --project-ref "$PROJECT_REF" "PUSH_HOOK_SECRET=$hook" > /dev/null
+          supabase secrets set --yes --project-ref "$PROJECT_REF" "PUSH_HOOK_SECRET=$hook" > /dev/null
           printf "insert into private.settings (key, value) values ('push_hook_secret', '%s') on conflict (key) do update set value = excluded.value; select 'saved' as status;" "$hook" \
             | jq -Rs '{query: .}' > body.json
           code=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
