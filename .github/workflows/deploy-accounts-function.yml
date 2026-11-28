@@ -36,3 +36,21 @@ jobs:
       - name: Deploy accounts (Verify JWT off)
         if: steps.token.outputs.ready == 'true'
         run: supabase functions deploy accounts --no-verify-jwt --project-ref "$PROJECT_REF" --yes
+
+      - name: Check the deployed function
+        if: steps.token.outputs.ready == 'true'
+        run: |
+          echo "Settings Supabase reports for the function:"
+          curl -s -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$PROJECT_REF/functions/accounts" \
+            | jq '{slug, name, status, version, verify_jwt}'
+          echo "Browser pre-check (should be 200 with an allow-origin header):"
+          curl -s -o /dev/null -D - -X OPTIONS \
+            -H "Origin: https://coachkevingarcia.github.io" \
+            -H "Access-Control-Request-Method: POST" \
+            "https://$PROJECT_REF.supabase.co/functions/v1/accounts" \
+            | grep -iE "^HTTP|access-control-allow-origin" || true
+          echo "Request with no sign-in (should be the function's own answer, not a 401 from Supabase):"
+          curl -s -w "\nHTTP %{http_code}\n" -X POST -H "Content-Type: application/json" \
+            -d '{"action":"check"}' \
+            "https://$PROJECT_REF.supabase.co/functions/v1/accounts" | head -c 400
