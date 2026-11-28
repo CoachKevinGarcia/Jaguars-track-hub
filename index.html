@@ -10,6 +10,7 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="app/jaguars-chat.css">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -662,6 +663,8 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom, 0px))}
 
 <div id="hub"><div class="wrap">
 
+<section class="view" id="v-chat" hidden></section>
+
 <section class="view" id="v-today">
   <div id="toplogo" role="img" aria-label="Jaguars Track &amp; Field"></div>
   <nav class="seg wrapseg" id="td-seg" aria-label="Event group"></nav>
@@ -920,6 +923,7 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom, 0px))}
 
 <nav id="nav" aria-label="Main"></nav>
 <script src="app/jaguars-db.js"></script>
+<script type="module" src="app/jaguars-chat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -1601,11 +1605,12 @@ function renderCoach(){
 }
 
 /* ---------------- shell: bottom bar + router ---------------- */
-const IC = {today: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>', ranks: '<path d="M5 21V10M12 21V4M19 21v-7"/>', sched: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>', me: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>', coach: '<path d="M4 12l5 5L20 6"/>'};
-const LABEL = {today: "Home", sched: "Schedule", ranks: "Ranks", me: "Me", coach: "Coach"};
+const IC = {today: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>', ranks: '<path d="M5 21V10M12 21V4M19 21v-7"/>', sched: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>', me: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>', coach: '<path d="M4 12l5 5L20 6"/>', chat: '<path d="M4 5h16v11H9l-5 4z"/>'};
+const LABEL = {today: "Home", sched: "Schedule", ranks: "Ranks", me: "Me", coach: "Coach", chat: "Chat"};
 let curView = "today", curSec = "today";
 function renderNav(){ const last = viewAs ? "me" : "coach", np = S.subs.filter(s => s.status !== "dismissed").length;
-  $("#nav").innerHTML = ["today", "sched", "ranks", last].map(k => '<a href="#' + k + '"' + (k === curSec || (curSec === "coach" && k === "me") || (curSec === "me" && k === "coach") ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[k] + '</svg><span>' + LABEL[k] + '</span>' + (k === "coach" && np ? '<span class="badge">' + np + '</span>' : '') + '</a>').join(""); }
+  const cu = window.JagChat ? JagChat.unread() : 0; $("#nav").innerHTML = ["today", "sched", "ranks", last, "chat"].map(k => '<a href="#' + k + '"' + (k === curSec || (curSec === "coach" && k === "me") || (curSec === "me" && k === "coach") ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[k] + '</svg><span>' + LABEL[k] + '</span>' + (k === "coach" && np ? '<span class="badge">' + np + '</span>' : '') + (k === "chat" && cu ? '<span class="badge">' + (cu > 99 ? "99+" : cu) + '</span>' : '') + '</a>').join(""); }
+window.JAGHUB = { renderNav: () => renderNav() };
 const TOPV = ["today", "sched", "ranks", "coach", "me"], SUBV = ["athletes", "results", "groups", "history"], EMB = ["roll"];
 function fitDay(){ fitObs.disconnect();
   $$(".card.rsv.practice .rs-head.daycard > b").forEach(b => { const dy = b.querySelector(".dyf"); if (!dy) return;
@@ -1625,6 +1630,7 @@ try { document.fonts.ready.then(fitSoon); document.fonts.addEventListener("loadi
 function renderCur(){ if (curView === "today" || curView === "history") renderToday(); else if (curView === "sched") renderSchedule(); else if (curView === "ranks") renderRanks(); else if (curView === "coach") renderCoach(); else if (curView === "me") renderMe(); else if (curView === "event") renderEvent(); else if (curView === "mate") renderMate(); }
 function show(name){
   name = name || "today"; if (ATHU()) { landAthlete(); if (name === "coach" || name === "athletes" || name === "results" || name === "groups" || name.indexOf("ath-") === 0 || EMB.some(e => name === e || name.indexOf(e + "-") === 0)) name = "me"; }
+  if (name !== "chat" && name.indexOf("chat-") !== 0 && window.JagChat) JagChat.hide();
   rsEdit = rsChange = clrAsk = null; subFlash = ""; const prevView = curView; if (curView === "ranks" && name.indexOf("tm-") === 0) rkY = window.scrollY;
   const emb = EMB.find(e => name === e || name.indexOf(e + "-") === 0), embEl = emb && document.getElementById("v-" + emb);
   EMB.forEach(e => { const el = document.getElementById("v-" + e); if (el) el.hidden = e !== emb; });
@@ -1634,11 +1640,12 @@ function show(name){
   if (name.indexOf("ev-") === 0 && CAL.some(e => e.id === name.slice(3))) { if (evPend != null) { evGrp = evPend; evPend = null; } else if (evId !== name.slice(3)) evGrp = ""; evId = name.slice(3); v = "event"; }
   else if (name.indexOf("tm-") === 0 && getA(name.slice(3))) { v = "mate"; curMate = name.slice(3); }
   else if (name.indexOf("ath-") === 0) { v = "athlete"; curAth = name.slice(4); $("#ap-msg").textContent = ""; renderAthletePage(); }
+  else if (name === "chat" || name.indexOf("chat-") === 0) v = "chat";
   else if (TOPV.includes(name) || SUBV.includes(name)) v = name;
   if (v === "me" && !viewAs) v = "coach"; if (v === "coach" && viewAs) v = "me";
-  curView = v; curSec = v === "event" ? "sched" : v === "history" ? "today" : v === "mate" ? "ranks" : (v === "today" || v === "sched" || v === "ranks") ? v : viewAs ? "me" : "coach";
+  curView = v; curSec = v === "chat" ? "chat" : v === "event" ? "sched" : v === "history" ? "today" : v === "mate" ? "ranks" : (v === "today" || v === "sched" || v === "ranks") ? v : viewAs ? "me" : "coach";
   $$(".view").forEach(s => { s.hidden = s.id !== "v-" + v; });
-  renderCur(); renderNav(); window.scrollTo(0, v === "ranks" && prevView === "mate" ? rkY : 0);
+  renderCur(); renderNav(); if (v === "chat" && window.JagChat) JagChat.render(name); window.scrollTo(0, v === "ranks" && prevView === "mate" ? rkY : 0);
 }
 function go(name){ try { if (location.hash.slice(1) !== name) location.hash = name; } catch (e) {} show(name); }
 window.addEventListener("hashchange", () => show(location.hash.slice(1)));
