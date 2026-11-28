@@ -1,0 +1,156 @@
+name: Set up team video (Cloudflare R2)
+
+# Runs database update 4, makes the private R2 bucket for clips (deletes
+# clips after 3 weeks, lets the app upload from its own web address),
+# saves the R2 keys in Supabase's function secrets, deploys "video" and
+# checks the whole path. Needs the repo secret CLOUDFLARE_API_TOKEN
+# (an R2 "Admin Read & Write" account token) and CLOUDFLARE_ACCOUNT_ID.
+# Nothing secret is printed.
+
+on:
+  push:
+    branches: [track-hub-app]
+    paths: [".github/workflows/setup-video.yml", "supabase/supabase-update-4.sql"]
+  workflow_dispatch:
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      R2_KEY_ID_SAVED: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_SAVED: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      PROJECT_REF: qgfiswvzgtnqpzxcryic
+      BUCKET: jaguars-video
+      APP_ORIGIN: https://coachkevingarcia.github.io
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      AWS_DEFAULT_REGION: auto
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Database update 4
+        run: |
+          jq -Rs '{query: .}' supabase/supabase-update-4.sql > body.json
+          code=$(curl -s -o out.json -w "%{http_code}" -X POST \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
+            --data @body.json "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query")
+          echo "HTTP $code"; jq . out.json 2>/dev/null || cat out.json
+          [ "$code" -lt 300 ]
+
+      - name: Deploy video (Verify JWT off; it checks the signed-in user itself)
+        run: supabase functions deploy video --no-verify-jwt --project-ref "$PROJECT_REF" --yes
+
+      - name: Check the Cloudflare secrets are saved
+        id: cf
+        run: |
+          if [ -z "$CF_TOKEN" ]; then
+            echo "::notice::CLOUDFLARE_API_TOKEN isn't saved in this repo's secrets yet. The database and function are ready; run this again once it's saved."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Find the account and the R2 keys
+        if: steps.cf.outputs.ready == 'true'
+        id: keys
+        run: |
+          set -e
+          api() { curl -s -H "Authorization: Bearer $CF_TOKEN" "https://api.cloudflare.com/client/v4$1"; }
+          acct=$(echo "$CF_ACCOUNT" | tr -d '[:space:]')
+          if [ -z "$acct" ]; then
+            acct=$(api /accounts | jq -r 'if (.result|length)==1 then .result[0].id else empty end')
+          fi
+          if [ -z "$acct" ]; then echo "::error::Couldn't tell which Cloudflare account to use. Save CLOUDFLARE_ACCOUNT_ID too."; exit 1; fi
+          echo "Account ID found (length ${#acct})."
+          if [ -n "$R2_KEY_ID_SAVED" ] && [ -n "$R2_SECRET_SAVED" ]; then
+            kid="$R2_KEY_ID_SAVED"; ksec="$R2_SECRET_SAVED"; echo "Using the saved R2 access keys."
+          else
+            # Cloudflare: Access Key ID = the token's id, Secret = SHA-256 of the token value
+            kid=$(api "/accounts/$acct/tokens/verify" | jq -r '.result.id // empty')
+            [ -n "$kid" ] || kid=$(api /user/tokens/verify | jq -r '.result.id // empty')
+            if [ -z "$kid" ]; then
+              echo "::error::Cloudflare didn't accept the token. Check CLOUDFLARE_API_TOKEN is the token value from the R2 API token page."
+              api "/accounts/$acct/tokens/verify" | jq -c '{success, errors}'
+              exit 1
+            fi
+            ksec=$(printf '%s' "$CF_TOKEN" | sha256sum | cut -d' ' -f1)
+            echo "Token accepted; R2 keys worked out from it."
+          fi
+          echo "::add-mask::$ksec"
+          { echo "acct=$acct"; echo "kid=$kid"; echo "ksec=$ksec"; } >> "$GITHUB_OUTPUT"
+
+      - name: Make the private bucket, upload rule and 3-week delete rule
+        if: steps.cf.outputs.ready == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.keys.outputs.kid }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.keys.outputs.ksec }}
+          ACCT: ${{ steps.keys.outputs.acct }}
+        run: |
+          set -e
+          EP="https://$ACCT.r2.cloudflarestorage.com"
+          s3() { aws s3api --endpoint-url "$EP" "$@"; }
+          if s3 head-bucket --bucket "$BUCKET" 2>/dev/null; then
+            echo "Bucket $BUCKET already there."
+          else
+            s3 create-bucket --bucket "$BUCKET" > /dev/null && echo "Made bucket $BUCKET (private)."
+          fi
+          cat > cors.json <<JSON
+          {"CORSRules":[{"AllowedOrigins":["$APP_ORIGIN"],"AllowedMethods":["PUT","GET","HEAD"],"AllowedHeaders":["content-type"],"ExposeHeaders":["ETag"],"MaxAgeSeconds":3600}]}
+          JSON
+          s3 put-bucket-cors --bucket "$BUCKET" --cors-configuration file://cors.json
+          echo "Upload rule saved:"; s3 get-bucket-cors --bucket "$BUCKET" | jq -c .
+          cat > life.json <<'JSON'
+          {"Rules":[
+            {"ID":"delete-clips-after-3-weeks","Status":"Enabled","Filter":{"Prefix":"v/"},"Expiration":{"Days":21}},
+            {"ID":"drop-unfinished-uploads","Status":"Enabled","Filter":{"Prefix":""},"AbortIncompleteMultipartUpload":{"DaysAfterInitiation":1}}
+          ]}
+          JSON
+          s3 put-bucket-lifecycle-configuration --bucket "$BUCKET" --lifecycle-configuration file://life.json
+          echo "Delete rule saved:"; s3 get-bucket-lifecycle-configuration --bucket "$BUCKET" | jq -c '.Rules[] | {ID, Status, Expiration}'
+
+      - name: Test an upload and a download
+        if: steps.cf.outputs.ready == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.keys.outputs.kid }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.keys.outputs.ksec }}
+          ACCT: ${{ steps.keys.outputs.acct }}
+        run: |
+          set -e
+          EP="https://$ACCT.r2.cloudflarestorage.com"
+          echo "setup test" > t.txt
+          aws s3api --endpoint-url "$EP" put-object --bucket "$BUCKET" --key test/setup.txt --body t.txt --content-type text/plain > /dev/null
+          url=$(aws s3 presign --endpoint-url "$EP" "s3://$BUCKET/test/setup.txt" --expires-in 120)
+          got=$(curl -s "$url"); echo "Signed download: ${got:-nothing}"; [ "$got" = "setup test" ]
+          echo "Browser upload pre-check from the app (should show the app's address):"
+          curl -s -o /dev/null -D - -X OPTIONS -H "Origin: $APP_ORIGIN" -H "Access-Control-Request-Method: PUT" \
+            -H "Access-Control-Request-Headers: content-type" "$EP/$BUCKET/v/check.mp4" | grep -iE "^HTTP|access-control-allow-origin" || true
+          aws s3api --endpoint-url "$EP" delete-object --bucket "$BUCKET" --key test/setup.txt > /dev/null
+          echo "Unsigned download (should be refused):"
+          curl -s -o /dev/null -w "HTTP %{http_code}\n" "$EP/$BUCKET/test/setup.txt"
+
+      - name: Save the R2 keys for the video function
+        if: steps.cf.outputs.ready == 'true'
+        env:
+          KID: ${{ steps.keys.outputs.kid }}
+          KSEC: ${{ steps.keys.outputs.ksec }}
+          ACCT: ${{ steps.keys.outputs.acct }}
+        run: |
+          supabase secrets set --yes --project-ref "$PROJECT_REF" \
+            "R2_ACCOUNT_ID=$ACCT" "R2_ACCESS_KEY_ID=$KID" "R2_SECRET_ACCESS_KEY=$KSEC" "R2_BUCKET=$BUCKET" > /dev/null
+          echo "Function secrets now: $(supabase secrets list --project-ref "$PROJECT_REF" -o json | jq -r '[.[].name] | join(", ")')"
+
+      - name: Check the video function
+        run: |
+          F="https://$PROJECT_REF.supabase.co/functions/v1/video"
+          sleep 15
+          echo "Status (ready should be true once the Cloudflare part is done):"
+          curl -s -X POST -H "Content-Type: application/json" -d '{"action":"status"}' "$F" | jq -c .
+          echo "Upload without signing in (should be 401, or 503 before Cloudflare is set up):"
+          curl -s -o /dev/null -w "HTTP %{http_code}\n" -X POST -H "Content-Type: application/json" -d '{"action":"upload"}' "$F"

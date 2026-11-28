@@ -7,6 +7,7 @@
 
 import * as J from "./jaguars-data.js";
 import * as P from "./jaguars-push.js";
+import * as V from "./jaguars-video.js";
 
 const sb = J.sb;
 const $ = (s, r = document) => r.querySelector(s);
@@ -23,6 +24,7 @@ const ICON = {
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   belloff: '<path d="M6 16V11a6 6 0 0 1 9.2-5.1M18 11v5l1.5 2H8"/><path d="M10 20.5a2 2 0 0 0 4 0"/><path d="M4 4l16 16"/>',
+  video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',
 };
 const svg = (k, size = 22, sw = 2.2) =>
   `<svg aria-hidden="true" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
@@ -41,6 +43,8 @@ const C = {
   more: false,         // older messages to load
   loadingOlder: false,
   photo: null,         // File picked for the next message
+  video: null,         // clip picked for the next message (see jaguars-video.js)
+  vurls: {},           // video key -> { url, at }
   urls: {},            // photo path -> signed url
   sending: false,
   muted: new Set(),    // chats you muted
@@ -187,7 +191,7 @@ function row(r) {
   const title = roomTitle(r);
   let prev = "";
   if (r.last_id) {
-    const what = r.last_body || (r.last_has_photo ? "Photo" : "");
+    const what = r.last_body || (r.last_has_photo ? (String(r.last_media || "").startsWith("video/") ? "Video" : "Photo") : "");
     const who = r.last_sender === C.me.id ? "You" : nameOf(r.last_sender);
     prev = r.kind === "dm" && r.is_member && who !== "You" ? what : `${who}: ${what}`;
   }
@@ -250,7 +254,7 @@ const canPost = (r) => r && (r.kind === "team" || r.is_member);
 
 async function openRoom(id) {
   const el = roomEl();
-  if (C.room !== id) { C.room = id; C.msgs = []; C.more = false; C.photo = null; }
+  if (C.room !== id) { C.room = id; C.msgs = []; C.more = false; C.photo = null; V.drop(C.video); C.video = null; }
   el.hidden = false;
   document.documentElement.classList.add("jc-open");
   if (window.visualViewport) { el.style.height = window.visualViewport.height + "px"; }
@@ -269,7 +273,7 @@ async function openRoom(id) {
   }
 }
 function closeRoom() {
-  C.room = null; C.msgs = []; C.photo = null;
+  C.room = null; C.msgs = []; C.photo = null; V.drop(C.video); C.video = null;
   const el = $("#jc-room");
   if (el) { el.hidden = true; el.innerHTML = ""; el.style.transform = ""; }
   document.documentElement.classList.remove("jc-open");
@@ -284,7 +288,7 @@ function shell(r) {
     (canPost(r) ?
       `<div id="jc-pick" class="jc-pick" hidden></div><p id="jc-err" class="jc-err" role="alert" hidden></p>` +
       `<form id="jc-form" class="jc-form" autocomplete="off">` +
-      `<label class="jc-ph" aria-label="Add photo">${svg("photo", 22, 2)}<input type="file" id="jc-file" accept="image/*" hidden></label>` +
+      `<label class="jc-ph" aria-label="Add photo or video">${svg("photo", 22, 2)}<input type="file" id="jc-file" accept="image/*,video/*" hidden></label>` +
       `<input type="text" id="jc-text" aria-label="Message" placeholder="Message" enterkeyhint="send" maxlength="2000">` +
       `<button type="submit" class="jc-send" aria-label="Send">${svg("send", 22)}</button></form>` : "");
 }
@@ -297,8 +301,9 @@ function bubble(m, r) {
   const showName = !mine && (r.kind !== "dm" || !r.is_member);
   const canDel = !m.deleted_at && (mine || isCoach());
   const t = new Date(m.created_at);
-  const photo = m.media_path
-    ? `<button type="button" class="jc-img" data-jc="photo" data-path="${esc(m.media_path)}" aria-label="Photo">${C.urls[m.media_path] ? `<img src="${esc(C.urls[m.media_path])}" alt="">` : ""}</button>` : "";
+  const isVid = !!m.media_path && String(m.media_type || "").startsWith("video/");
+  const photo = !m.media_path ? "" : isVid ? `<div class="jc-vid" data-key="${esc(m.media_path)}">${vidInner(m.media_path)}</div>`
+    : `<button type="button" class="jc-img" data-jc="photo" data-path="${esc(m.media_path)}" aria-label="Photo">${C.urls[m.media_path] ? `<img src="${esc(C.urls[m.media_path])}" alt="">` : ""}</button>`;
   return `<div class="jc-b${mine ? " me" : ""}${m.deleted_at ? " gone" : ""}" data-id="${m.id}"${canDel ? ' data-del="1"' : ""}>` +
     (showName ? `<div class="jc-who">${esc(nameOf(m.sender_id))}</div>` : "") +
     photo + (m.body ? `<div class="jc-txt">${esc(m.body)}</div>` : "") +
@@ -316,6 +321,7 @@ function paintMsgs(toBottom) {
   }
   box.innerHTML = h;
   loadPhotos();
+  loadVideos();
   if (toBottom || nearBottom) box.scrollTop = box.scrollHeight;
 }
 async function loadPhotos() {
@@ -327,6 +333,31 @@ async function loadPhotos() {
       $$(`#jc-msgs .jc-img[data-path="${CSS.escape(p)}"]`).forEach((x) => { x.innerHTML = `<img src="${esc(C.urls[p])}" alt="">`; });
     } catch (e) { /* leave the grey box */ }
   }
+}
+function vidInner(key) {
+  const v = C.vurls[key];
+  if (!v) return "";
+  if (!v.url) return `<span class="jc-vgone" role="img" aria-label="Video no longer available">${svg("video", 30, 1.8)}</span>`;
+  return `<video controls playsinline preload="metadata" src="${esc(v.url)}#t=0.1"></video>`;
+}
+async function loadVideos() {
+  const fresh = (k) => C.vurls[k] && (!C.vurls[k].url || Date.now() - C.vurls[k].at < 2.5 * 3600e3);
+  const boxes = $$("#jc-msgs .jc-vid");
+  boxes.forEach((b) => { if (fresh(b.dataset.key) && !b.firstChild) b.innerHTML = vidInner(b.dataset.key); });
+  const want = [...new Set(boxes.map((b) => b.dataset.key))].filter((k) => !fresh(k));
+  for (let i = 0; i < want.length; i += 40) {
+    const part = want.slice(i, i + 40);
+    try {
+      const got = await J.videoUrls(part);
+      for (const k of part) C.vurls[k] = { url: got[k] || null, at: Date.now() };
+    } catch (e) { /* leave the grey box */ }
+  }
+  $$("#jc-msgs .jc-vid").forEach((b) => {
+    if (!want.includes(b.dataset.key) || !C.vurls[b.dataset.key]) return;
+    const playing = b.querySelector("video");
+    if (playing && !playing.paused) return;
+    b.innerHTML = vidInner(b.dataset.key);
+  });
 }
 async function loadOlder() {
   if (!C.more || C.loadingOlder || !C.msgs.length) return;
@@ -367,25 +398,44 @@ async function shrink(file) {
 function paintPick() {
   const el = $("#jc-pick");
   if (!el) return;
-  if (!C.photo) { el.hidden = true; el.innerHTML = ""; return; }
+  if (!C.photo && !C.video) { el.hidden = true; el.innerHTML = ""; return; }
   el.hidden = false;
-  el.innerHTML = `<img src="${URL.createObjectURL(C.photo)}" alt=""><button type="button" data-jc="unpick" aria-label="Remove photo">${svg("close", 18)}</button>`;
+  el.innerHTML = (C.video
+    ? `<video src="${esc(C.video.url)}#t=0.1" muted playsinline preload="metadata"></video>`
+    : `<img src="${URL.createObjectURL(C.photo)}" alt="">`) +
+    `<button type="button" data-jc="unpick" aria-label="${C.video ? "Remove video" : "Remove photo"}">${svg("close", 18)}</button>` +
+    `<div class="jc-prog" hidden><i></i></div>`;
+}
+function progress(f) {
+  const bar = $("#jc-pick .jc-prog");
+  if (!bar) return;
+  bar.hidden = f == null;
+  bar.firstChild.style.width = `${Math.round(Math.max(0, Math.min(1, f || 0)) * 100)}%`;
 }
 function showErr(msg) { const e = $("#jc-err"); if (!e) return; e.textContent = msg || ""; e.hidden = !msg; }
 
 async function send() {
   if (C.sending) return;
   const input = $("#jc-text"), text = input.value.trim();
-  if (!text && !C.photo) return;
+  if (!text && !C.photo && !C.video) return;
   C.sending = true; showErr("");
   const btn = $(".jc-send"); if (btn) btn.disabled = true;
-  const id = C.room;
+  const id = C.room, vid = C.video;
   try {
-    const m = await J.sendMessage(id, text, C.photo);
-    input.value = ""; C.photo = null; paintPick();
+    let file = C.photo;
+    if (vid) {
+      // shrinking fills the first half of the bar, sending the second half
+      progress(0);
+      if (!vid.out) vid.out = await V.shrink(vid, (f) => progress(f / 2));
+      file = vid.out;
+    }
+    const m = await J.sendMessage(id, text, file, vid ? (f) => progress(0.5 + f / 2) : null);
+    input.value = ""; C.photo = null;
+    if (vid) { V.drop(vid); if (C.video === vid) C.video = null; }
+    paintPick();
     if (C.room === id && !C.msgs.some((x) => x.id === m.id)) { C.msgs.push(m); paintMsgs(true); }
     refreshSoon();
-  } catch (e) { showErr(e.message); }
+  } catch (e) { showErr(e.message); progress(null); }
   finally { C.sending = false; if (btn) btn.disabled = false; input.focus(); }
 }
 
@@ -541,7 +591,7 @@ document.addEventListener("click", async (e) => {
   if (k === "addpeople") { addPeople(); return; }
   if (k === "fill") { fillChip(t); return; }
   if (k === "photo") { viewPhoto(t.dataset.path); return; }
-  if (k === "unpick") { C.photo = null; paintPick(); return; }
+  if (k === "unpick") { if (C.sending) return; C.photo = null; V.drop(C.video); C.video = null; paintPick(); return; }
   if (k === "dm") {
     t.disabled = true;
     try { const rid = await J.startDM(t.dataset.id); closeSheet(); await loadList(); location.hash = "chat-" + rid; }
@@ -617,9 +667,14 @@ document.addEventListener("change", async (e) => {
     const f = e.target.files && e.target.files[0];
     e.target.value = "";
     if (!f) return;
-    if (!f.type.startsWith("image/")) { showErr("Photos only for now."); return; }
+    if (C.sending) return;
     showErr("");
-    C.photo = await shrink(f);
+    V.drop(C.video); C.video = null; C.photo = null;
+    if (f.type.startsWith("video/")) {
+      try { C.video = await V.inspect(f); } catch (x) { showErr(x.message); paintPick(); return; }
+    } else if (f.type.startsWith("image/")) {
+      C.photo = await shrink(f);
+    } else { showErr("That file can't be sent."); return; }
     paintPick();
   }
 });
@@ -631,7 +686,7 @@ document.addEventListener("keydown", (e) => {
 let pressTimer = 0, pressAt = null;
 document.addEventListener("pointerdown", (e) => {
   const b = e.target.closest && e.target.closest("#jc-msgs .jc-b[data-del]");
-  if (!b || e.target.closest(".jc-img")) return;
+  if (!b || e.target.closest(".jc-img, .jc-vid")) return;
   pressAt = { x: e.clientX, y: e.clientY };
   clearTimeout(pressTimer);
   pressTimer = setTimeout(() => { pressAt = null; del(+b.dataset.id); }, 550);

@@ -33,3 +33,8 @@
 
 ## App updates
 Phones check `version.json` when the app opens or comes back on screen. When its `build` differs from `JAG_BUILD` in `index.html`, the app refreshes its files and reloads by itself. Change both to the same new value with every release.
+
+## Team video (Cloudflare R2)
+Clips sent in Chat go to a private Cloudflare R2 bucket (`jaguars-video`). The `video` Edge Function hands out one-time upload links and short watch links, only for chats the person can post in or read. Athletes can send 5 clips a day (Pacific time); coaches have no limit. Clips are up to 1 minute and shrunk on the phone to about 720p. R2 deletes clips after 3 weeks.
+
+Setup: save the repo secrets `CLOUDFLARE_API_TOKEN` (an R2 account API token with Admin Read & Write) and `CLOUDFLARE_ACCOUNT_ID`, then run the "Set up team video (Cloudflare R2)" workflow. It makes the bucket, its upload and delete rules, saves the R2 keys in Supabase's function secrets and tests everything.

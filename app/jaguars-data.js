@@ -276,19 +276,61 @@ export async function messages(roomId, { before = null, limit = 50 } = {}) {
 }
 
 /** Send text and/or one photo (File from an <input type=file>) */
-export async function sendMessage(roomId, body, photoFile = null) {
+export async function sendMessage(roomId, body, photoFile = null, onProgress = null) {
   let media_path = null, media_type = null;
-  if (photoFile) {
-    if (!photoFile.type.startsWith("image/")) throw new Error("Photos only for now. Video is coming next.");
+  if (photoFile && photoFile.type.startsWith("video/")) {
+    ({ media_path, media_type } = await putVideo(roomId, photoFile, onProgress));
+  } else if (photoFile) {
+    if (!photoFile.type.startsWith("image/")) throw new Error("That file can't be sent.");
     if (photoFile.size > 10 * 1024 * 1024) throw new Error("That photo is over 10 MB.");
     const ext = (photoFile.name.split(".").pop() || "jpg").toLowerCase();
     media_path = `${roomId}/${crypto.randomUUID()}.${ext}`;
     media_type = photoFile.type;
     must(await sb.storage.from("chat-photos").upload(media_path, photoFile, { contentType: media_type }));
   }
-  return must(await sb.from("messages")
-    .insert({ room_id: roomId, sender_id: me.id, body: body?.trim() || null, media_path, media_type })
-    .select().single());
+  try {
+    return must(await sb.from("messages")
+      .insert({ room_id: roomId, sender_id: me.id, body: body?.trim() || null, media_path, media_type })
+      .select().single());
+  } catch (e) {
+    if (media_type && media_type.startsWith("video/")) videoCall({ action: "cancel", key: media_path }).catch(() => {});
+    throw e;
+  }
+}
+
+// Video clips go straight to Cloudflare R2 with a one-time link from the "video" function
+async function videoCall(body) {
+  const { data, error } = await sb.functions.invoke("video", { body });
+  if (error) {
+    let msg = "";
+    try { msg = (await error.context.json()).error; } catch (e) {}
+    throw new Error(msg || "Video didn't go through. Try again.");
+  }
+  return data;
+}
+async function putVideo(roomId, file, onProgress) {
+  const type = (file.type || "video/mp4").split(";")[0];
+  const up = await videoCall({ action: "upload", room: roomId, type, size: file.size });
+  try {
+    await new Promise((res, rej) => {
+      const x = new XMLHttpRequest();
+      x.open("PUT", up.url);
+      x.setRequestHeader("Content-Type", up.contentType);
+      x.upload.onprogress = (e) => { if (onProgress && e.lengthComputable) onProgress(e.loaded / e.total); };
+      x.onload = () => (x.status >= 200 && x.status < 300 ? res() : rej(new Error("Video didn't go through. Try again.")));
+      x.onerror = () => rej(new Error("Video didn't go through. Check your connection and try again."));
+      x.send(file);
+    });
+  } catch (e) {
+    videoCall({ action: "cancel", key: up.key }).catch(() => {});
+    throw e;
+  }
+  return { media_path: up.key, media_type: up.contentType };
+}
+/** Short-lived links to watch clips (null for one that's gone or not yours to see) */
+export async function videoUrls(keys) {
+  if (!keys.length) return {};
+  return (await videoCall({ action: "view", keys })).urls || {};
 }
 
 /** Short-lived link to show a chat photo */
