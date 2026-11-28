@@ -35,4 +35,4 @@ jobs:
 
       - name: Deploy accounts (Verify JWT off)
         if: steps.token.outputs.ready == 'true'
-        run: supabase functions deploy accounts --no-verify-jwt --project-ref "$PROJECT_REF"
+        run: supabase functions deploy accounts --no-verify-jwt --project-ref "$PROJECT_REF" --yes
