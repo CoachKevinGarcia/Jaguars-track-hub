@@ -10,13 +10,37 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Jaguars">
+<script>
+// App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
+window.JAG_BUILD = "2026-11-28.3";
+(function () {
+  var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "sw.js", "manifest.webmanifest"];
+  var busy = false, last = 0;
+  function typing() { var t = document.getElementById("jc-text"); return !!(t && t.value); }
+  function check() {
+    if (busy || Date.now() - last < 60000) return;
+    last = Date.now();
+    fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (v) {
+      if (!v || !v.build || v.build === window.JAG_BUILD || typing()) return;
+      var tried = null; try { tried = JSON.parse(sessionStorage.getItem("jagUpd") || "null"); } catch (e) {}
+      if (tried && tried.b === v.build && Date.now() - tried.t < 300000) return;
+      busy = true;
+      try { sessionStorage.setItem("jagUpd", JSON.stringify({ b: v.build, t: Date.now() })); } catch (e) {}
+      return Promise.all(FILES.map(function (f) { return fetch(f, { cache: "reload" }).catch(function () {}); }))
+        .then(function () { location.reload(); });
+    }).catch(function () {});
+  }
+  check();
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") check(); });
+})();
+</script>
 </head>
 <body>
 <title>Jaguars Track Hub</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="app/jaguars-chat.css?v=2">
+<link rel="stylesheet" href="app/jaguars-chat.css?v=3">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -928,8 +952,8 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom, 0px))}
 </div>
 
 <nav id="nav" aria-label="Main"></nav>
-<script src="app/jaguars-db.js"></script>
-<script type="module" src="app/jaguars-chat.js?v=2"></script>
+<script src="app/jaguars-db.js?v=3"></script>
+<script type="module" src="app/jaguars-chat.js?v=3"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>

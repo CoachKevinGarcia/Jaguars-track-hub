@@ -30,3 +30,6 @@
 ## Not in yet
 - Video in chat (Cloudflare, next step). Photos work now (10 MB max).
 - Phone push notifications (needs a small sender function after the app is live). Settings are already saved per person.
+
+## App updates
+Phones check `version.json` when the app opens or comes back on screen. When its `build` differs from `JAG_BUILD` in `index.html`, the app refreshes its files and reloads by itself. Change both to the same new value with every release.
