@@ -14,8 +14,27 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const LOGIN_DOMAIN = "jvhs-track.app";
 
 const URL = Deno.env.get("SUPABASE_URL")!;
-const ADMIN_KEY =
-  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY")!;
+
+// Supabase provides the admin key automatically. Newer projects give it as
+// SUPABASE_SECRET_KEYS (a JSON list of named keys); older ones as SUPABASE_SERVICE_ROLE_KEY.
+function adminKey(): string {
+  const raw = Deno.env.get("SUPABASE_SECRET_KEYS");
+  if (raw) {
+    try {
+      const keys = JSON.parse(raw);
+      if (typeof keys === "string" && keys) return keys;
+      if (Array.isArray(keys) && keys.length) return typeof keys[0] === "string" ? keys[0] : keys[0].key ?? keys[0].api_key;
+      if (keys && typeof keys === "object") {
+        const v = keys.default ?? Object.values(keys)[0];
+        if (typeof v === "string" && v) return v;
+      }
+    } catch {
+      if (raw.startsWith("sb_secret_")) return raw;
+    }
+  }
+  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY") ?? "";
+}
+const ADMIN_KEY = adminKey();
 
 const admin = createClient(URL, ADMIN_KEY, {
   auth: { autoRefreshToken: false, persistSession: false },
@@ -70,10 +89,15 @@ Deno.serve(async (req) => {
     if (!username || !code) return reply(400, { error: "Enter your username and setup code." });
     if (password.length < 8) return reply(400, { error: "Password needs at least 8 characters." });
 
-    const { data: people } = await admin
+    if (!ADMIN_KEY) return reply(500, { error: "Server setup problem: the function has no admin key." });
+    const { data: people, error: findErr } = await admin
       .from("profiles")
       .select("id, username, user_id, active, profile_private(setup_code)")
       .eq("active", true);
+    if (findErr) {
+      console.error("claim lookup failed", findErr);
+      return reply(500, { error: "Server setup problem: " + findErr.message });
+    }
     const person = (people || []).find((p) => slug(p.username) === slug(username));
     const priv = Array.isArray(person?.profile_private) ? person?.profile_private[0] : person?.profile_private;
     const saved = priv?.setup_code?.toUpperCase();
@@ -92,7 +116,11 @@ Deno.serve(async (req) => {
     });
     if (error || !made?.user) return reply(400, { error: error?.message || "Couldn't make the account." });
 
-    await admin.from("profiles").update({ user_id: made.user.id }).eq("id", person.id);
+    const { error: linkErr } = await admin.from("profiles").update({ user_id: made.user.id }).eq("id", person.id);
+    if (linkErr) {
+      await admin.auth.admin.deleteUser(made.user.id);
+      return reply(500, { error: "Server setup problem: " + linkErr.message });
+    }
     await admin.from("profile_private").update({ setup_code: null }).eq("profile_id", person.id);
     return reply(200, { ok: true });
   }
