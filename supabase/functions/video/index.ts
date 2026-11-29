@@ -19,7 +19,7 @@ const KEY_ID = Deno.env.get("R2_ACCESS_KEY_ID") ?? "";
 const KEY_SECRET = Deno.env.get("R2_SECRET_ACCESS_KEY") ?? "";
 
 const ATHLETE_PER_DAY = 5;
-const MAX_BYTES = 60 * 1024 * 1024;   // a shrunk 1-minute clip is ~12 MB
+const MAX_BYTES = 100 * 1024 * 1024;  // a 1080p 1-minute clip is ~45 MB
 const KEEP_DAYS = 21;
 const TYPES: Record<string, string> = { "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" };
 

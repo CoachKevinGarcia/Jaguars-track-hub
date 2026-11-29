@@ -1,12 +1,14 @@
 // Jaguars Track Hub : video clips picked in Chat.
-// A clip is checked when it's picked (up to 1 minute) and shrunk to about
-// 720p on the phone when Send is tapped. Shrinking plays the clip once in
-// the background, so a 1-minute clip takes about a minute.
+// A clip is checked when it's picked (up to 1 minute) and converted to
+// 1080p HD (H.264 MP4 where the phone can, so every phone plays it) when Send
+// is tapped. Converting plays the clip once in the background, so a
+// 1-minute clip takes about a minute.
 
 export const MAX_SECONDS = 60;
-const MAX_ORIGINAL = 60 * 1024 * 1024;   // largest clip sent as is if shrinking can't run
-const SHORT_SIDE = 720;
-const KEEP_AS_IS = 20 * 1024 * 1024;
+const MAX_ORIGINAL = 100 * 1024 * 1024;  // largest clip sent as is if converting can't run
+const SHORT_SIDE = 1080;
+const VIDEO_BPS = 6000000;               // 1080p30: a 1-minute clip is about 45 MB
+const AUDIO_BPS = 128000;
 
 const TYPES = [
   "video/mp4;codecs=avc1.42E01F,mp4a.40.2",
@@ -43,8 +45,8 @@ export async function inspect(file) {
     drop(info);
     throw new Error("Videos can be up to 1 minute.");
   }
-  const small = Math.min(info.w || 0, info.h || 0) <= SHORT_SIDE && file.size <= KEEP_AS_IS;
-  info.needsShrink = !(small && /mp4|quicktime/.test(file.type));
+  // every clip is converted, so iPhone (HEVC) clips play on Android and the other way round
+  info.needsShrink = true;
   return info;
 }
 
@@ -61,7 +63,7 @@ function asIs(info) {
   return info.file.type ? info.file : new File([info.file], "clip.mp4", { type });
 }
 
-/** Make the clip small enough to send. Call it straight from the Send tap. */
+/** Convert the clip to 1080p for sending. Call it straight from the Send tap. */
 export function shrink(info, onProgress) {
   const type = recorderType();
   if (!info.needsShrink || !type || !info.w || !info.h) return Promise.resolve(asIs(info));
@@ -94,7 +96,7 @@ export function shrink(info, onProgress) {
     try {
       await playing;
       const stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...audio]);
-      rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 1500000, audioBitsPerSecond: 64000 });
+      rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: VIDEO_BPS, audioBitsPerSecond: AUDIO_BPS });
       const chunks = [];
       rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
       const done = new Promise((res) => { rec.onstop = res; });
@@ -118,7 +120,6 @@ export function shrink(info, onProgress) {
       const base = type.split(";")[0];
       const blob = new Blob(chunks, { type: base });
       if (!blob.size) throw new Error("empty");
-      if (blob.size >= info.file.size && info.file.size <= MAX_ORIGINAL) return asIs(info);
       return new File([blob], base === "video/mp4" ? "clip.mp4" : "clip.webm", { type: base });
     } catch (e) {
       try { if (rec && rec.state === "recording") rec.stop(); } catch (x) {}
