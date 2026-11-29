@@ -33,8 +33,13 @@ jobs:
           login() { curl -s -X POST "$URL/auth/v1/token?grant_type=password" -H "apikey: $ANON" -H "Content-Type: application/json" -d "{\"email\":\"$1@jvhs-track.app\",\"password\":\"$2\"}"; }
           rest() { curl -s "$URL/rest/v1/$1" -H "apikey: $ANON" -H "Authorization: Bearer $2"; }
           adm()  { curl -s -X "$1" "$URL/$2" -H "apikey: $SRV" -H "Authorization: Bearer $SRV" -H "Content-Type: application/json" -H "Prefer: return=representation" ${3:+-d "$3"}; }
+          sql() { jq -n --arg q "$1" '{query:$q}' | curl -s -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data @-; }
+          # test accounts shouldn't buzz the coaches' phones
+          sql "alter table public.signup_requests disable trigger push_new_signup" >/dev/null
           signup() { fn "{\"action\":\"signup\",\"first\":\"Zz\",\"last\":\"Tester$2\",\"username\":\"$1\",\"password\":\"$PW\",\"email\":\"zz@example.com\",\"grade\":10,\"student_id\":\"$3\",\"gender\":\"M\"}"; }
           cleanup() {
+            sql "alter table public.signup_requests enable trigger push_new_signup" >/dev/null
+            echo "Alert trigger on: $(sql "select tgenabled from pg_trigger where tgname='push_new_signup'" | jq -r '.[0].tgenabled')"
             for r in "${USERS[@]}"; do adm DELETE "rest/v1/signup_requests?user_id=eq.$r" >/dev/null; done
             for p in "${PROFILES[@]}"; do adm DELETE "rest/v1/profiles?id=eq.$p" >/dev/null; done
             for u in "${USERS[@]}"; do adm DELETE "auth/v1/admin/users/$u" >/dev/null; done
@@ -58,6 +63,12 @@ jobs:
           [ "$(rest "signup_requests?select=id" "$A_TOK" | jq length)" = 0 ] && ok "athlete can't see the pending list" || bad "athlete sees pending list"
           [ "$(rest "profiles?select=id&limit=5" "$A_TOK" | jq 'if type=="array" then length else 0 end')" = 0 ] && ok "waiting login can't read the roster" || bad "waiting login reads the roster"
           r=$(fn "{\"action\":\"approve\",\"request_id\":\"x\"}" "$A_TOK"); echo "$r" | grep -q "Coaches only" && ok "athlete can't approve" || bad "athlete approve: $r"
+          # coach alert, dry run (works out who gets it, sends nothing)
+          HS=$(sql "select value from private.settings where key='push_hook_secret'" | jq -r '.[0].value // empty'); echo "::add-mask::$HS"
+          ARID=$(adm GET "rest/v1/signup_requests?select=id&user_id=eq.$A_UID" | jq -r '.[0].id // empty')
+          r=$(curl -s -X POST "$URL/functions/v1/push" -H "Content-Type: application/json" -H "x-hook-secret: $HS" -d "{\"action\":\"signup\",\"id\":\"$ARID\",\"dry\":true}")
+          [ "$(echo "$r" | jq -r '.coaches // 0')" -ge 1 ] && [ "$(echo "$r" | jq -r .body)" = "Zz TesterA" ] && ok "coach alert: $(echo "$r" | jq -r '"\(.coaches) coaches, \(.title): \(.body)"')" || bad "coach alert: $r"
+          r=$(curl -s -X POST "$URL/functions/v1/push" -H "Content-Type: application/json" -d "{\"action\":\"signup\",\"id\":\"$ARID\",\"dry\":true}"); echo "$r" | grep -q "not allowed" && ok "alert can't be set off from outside" || bad "alert without secret: $r"
 
           # ---- 3. a test coach
           c=$(adm POST auth/v1/admin/users "{\"email\":\"$R.coach@jvhs-track.app\",\"password\":\"$PW\",\"email_confirm\":true}"); C_UID=$(echo "$c" | jq -r '.id // empty'); [ -n "$C_UID" ] && USERS+=("$C_UID")
