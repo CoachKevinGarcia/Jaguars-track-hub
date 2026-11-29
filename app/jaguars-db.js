@@ -84,6 +84,7 @@
         go.disabled = true;
         try {
           const J = await LIB;
+          if (create && [...f.querySelectorAll("input,select")].some(i => !i.value.trim())) throw new Error("Fill in every box.");
           if (setup || create || newpass) {
             if (p.length < 8) throw new Error("Password needs at least 8 characters.");
             if (p !== f.querySelector("#jl-pass2").value) throw new Error("The two passwords don't match.");
@@ -96,7 +97,6 @@
           if (create) {
             const fv = { first: val("jl-first"), last: val("jl-last"), username: val("jl-user"), password: p,
                          email: val("jl-email"), grade: val("jl-grade"), studentId: val("jl-sid"), gender: val("jl-gender") };
-            if (!fv.first || !fv.last || !fv.username || !fv.email || !fv.grade || !fv.studentId || !fv.gender) throw new Error("Fill in every box.");
             await J.signUp(fv);
             draw("signin", "", "Account created. A coach has to approve it before you can sign in.");
             return;
