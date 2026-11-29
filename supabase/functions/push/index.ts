@@ -2,7 +2,8 @@
 //   key           - gives the app the public key it needs to sign a phone up (public)
 //   message       - called by the database when a chat message is saved
 //   announcement  - called by the database when a coach posts an announcement
-// "message" and "announcement" only run with the secret the database sends.
+//   signup        - called by the database when someone asks for an account (tells the coaches)
+// "message", "announcement" and "signup" only run with the secret the database sends.
 // Deployed by .github/workflows/deploy-accounts-function.yml (Verify JWT off).
 
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -71,7 +72,7 @@ function shortName(p: Person | undefined, all: Person[]) {
 const clip = (s: string, n = 140) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
 // Everyone who should hear about something, minus anyone who turned it off
-async function sendTo(ids: string[], payload: Record<string, unknown>, kind: "messages" | "announcements", roomId?: string) {
+async function sendTo(ids: string[], payload: Record<string, unknown>, kind: "messages" | "announcements" | "signups", roomId?: string) {
   const db = admin();
   if (!ids.length) return { people: 0, phones: 0, sent: 0, removed: 0 };
   const { data: settings } = await db.from("notification_settings").select("profile_id, push_enabled, announcements").in("profile_id", ids);
@@ -135,6 +136,17 @@ async function onAnnouncement(id: number) {
   return sendTo(ids, { title: "Announcement", body: clip(String(a.body), 180), url: `${APP_URL}#chat`, tag: `ann-${a.id}` }, "announcements");
 }
 
+async function onSignup(id: string, dry = false) {
+  const db = admin();
+  const { data: r } = await db.from("signup_requests").select("id, first_name, last_name").eq("id", id).maybeSingle();
+  if (!r) return { skipped: "no such request" };
+  const { data: coaches } = await db.from("profiles").select("id").eq("role", "coach").eq("active", true).not("user_id", "is", null);
+  const ids = (coaches || []).map((c: any) => c.id);
+  const name = clip(`${r.first_name} ${r.last_name}`.trim(), 80);
+  if (dry) return { coaches: ids.length, title: "Pending account", body: name };
+  return sendTo(ids, { title: "Pending account", body: name, url: `${APP_URL}#coach`, tag: `signup-${r.id}` }, "signups");
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply(405, { error: "POST only" });
@@ -146,11 +158,15 @@ Deno.serve(async (req) => {
     return reply(200, { key: VAPID_PUBLIC });
   }
 
-  if (input.action === "message" || input.action === "announcement") {
+  if (input.action === "message" || input.action === "announcement" || input.action === "signup") {
     if (!HOOK_SECRET || !sameText(req.headers.get("x-hook-secret") || "", HOOK_SECRET)) return reply(401, { error: "not allowed" });
     if (!VAPID_PUBLIC || !VAPID_PRIVATE) return reply(503, { error: "notifications aren't set up yet" });
     try {
       webpush.setVapidDetails(APP_URL, VAPID_PUBLIC, VAPID_PRIVATE);
+      if (input.action === "signup") {
+        if (!/^[0-9a-f-]{36}$/i.test(String(input.id || ""))) return reply(400, { error: "missing id" });
+        return reply(200, await onSignup(String(input.id), input.dry === true));
+      }
       const id = Number(input.id);
       if (!Number.isFinite(id)) return reply(400, { error: "missing id" });
       const out = input.action === "message" ? await onMessage(id) : await onAnnouncement(id);
