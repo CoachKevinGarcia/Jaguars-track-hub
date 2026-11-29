@@ -3,6 +3,9 @@ name: Test create-account and approval
 # Runs the whole "Create account -> coach approves -> sign in -> reset" path
 # against the live project with made-up test accounts, then deletes them.
 on:
+  push:
+    branches: [track-hub-app]
+    paths: [".github/workflows/test-signup.yml"]
   workflow_dispatch:
 
 jobs:
