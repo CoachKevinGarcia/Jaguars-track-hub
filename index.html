@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-11-29.1";
+window.JAG_BUILD = "2026-11-29.2";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -40,7 +40,7 @@ window.JAG_BUILD = "2026-11-29.1";
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="app/jaguars-chat.css?v=5">
+<link rel="stylesheet" href="app/jaguars-chat.css?v=6">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -952,8 +952,8 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom, 0px))}
 </div>
 
 <nav id="nav" aria-label="Main"></nav>
-<script src="app/jaguars-db.js?v=5"></script>
-<script type="module" src="app/jaguars-chat.js?v=5"></script>
+<script src="app/jaguars-db.js?v=6"></script>
+<script type="module" src="app/jaguars-chat.js?v=6"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -1631,7 +1631,7 @@ function renderCoach(){
       '<input type="text" class="fix" id="fix-' + esc(s.id) + '" value="' + esc(s.m) + '" aria-label="Corrected mark" hidden><div class="acts"><button class="btn ok small" type="button" data-act="approve">Approve</button><button class="btn ghost small" type="button" data-act="fix">Fix</button><button class="btn ghost small" type="button" data-act="dismiss">Dismiss</button></div></div>'; }).join("") || '<div class="status">Nothing waiting. Times an athlete submits show up here.</div>') + '</section>';
   h += '<h4>Coach tools</h4><div class="tiles">' + [["roll", "Roll call", "Take roll, import, print"], ["results", "Results", "Log marks and test days"], ["athletes", "Athletes", "Roster and athlete pages"], ["groups", "Groups + paces", "Sprint groups, distance paces"]].map(t => '<a class="tile" href="#' + t[0] + '"><b>' + t[1] + '</b><span>' + t[2] + '</span></a>').join("") + '</div>';
   h += '<section class="card"><h3>See it as an athlete</h3><p class="lede">Opens the app the way one athlete would see it. Anything you answer or submit there is saved under their name.</p><div class="form"><label>Athlete<select id="va-sel"><option value="">Choose an athlete</option>' + actives().map(a => '<option value="' + esc(a.id) + '">' + esc(a.n) + '</option>').join("") + '</select></label><button class="btn ghost" type="button" data-vaon="1">View as this athlete</button></div></section>';
-  el.innerHTML = h; if (window.JAG && JAG.fillCoaches) JAG.fillCoaches(el);
+  el.innerHTML = h; if (window.JAG && JAG.fillPending) JAG.fillPending(el); if (window.JAG && JAG.fillCoaches) JAG.fillCoaches(el);
 }
 
 /* ---------------- shell: bottom bar + router ---------------- */

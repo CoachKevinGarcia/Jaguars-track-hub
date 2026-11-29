@@ -60,6 +60,46 @@ export async function setUpAccount(username, code, password) {
 
 export async function changeMyPassword(newPassword) {
   must(await sb.auth.updateUser({ password: newPassword }));
+  if (await mustChangePassword()) {
+    const res = await sb.functions.invoke("accounts", { body: { action: "password_changed" } });
+    if (res.error) throw new Error(await errorText(res));
+    await sb.auth.refreshSession();
+  }
+}
+
+/** Ask for an account; it waits for a coach to approve it */
+export async function signUp(f) {
+  const res = await sb.functions.invoke("accounts", {
+    body: { action: "signup", first: f.first, last: f.last, username: f.username, password: f.password,
+            email: f.email, grade: f.grade, student_id: f.studentId, gender: f.gender },
+  });
+  if (res.error) throw new Error(await errorText(res));
+}
+
+/** "pending" when the signed-in login is still waiting on a coach */
+export async function mySignupStatus() {
+  const { data } = await sb.rpc("my_signup_status");
+  return data || null;
+}
+
+/** True after a coach reset the password, until a new one is picked */
+export async function mustChangePassword() {
+  const { data } = await sb.auth.getUser();
+  return !!data?.user?.app_metadata?.must_change_password;
+}
+
+/** Coach: accounts waiting for approval */
+export async function signupRequests() {
+  return must(await sb.from("signup_requests").select("*").order("created_at"));
+}
+/** Coach: approve (profileId = roster athlete to link, or null for a new athlete) */
+export async function approveSignup(requestId, profileId = null) {
+  const res = await sb.functions.invoke("accounts", { body: { action: "approve", request_id: requestId, profile_id: profileId || "" } });
+  if (res.error) throw new Error(await errorText(res));
+}
+export async function denySignup(requestId) {
+  const res = await sb.functions.invoke("accounts", { body: { action: "deny", request_id: requestId } });
+  if (res.error) throw new Error(await errorText(res));
 }
 
 /** The signed-in person's profile (null if signed out) */

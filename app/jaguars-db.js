@@ -24,7 +24,10 @@
   #jag-login .go:disabled{opacity:.6}
   #jag-login .link{background:none;border:0;color:#1d4ed8;padding:0;margin-top:14px;font-size:13px;text-decoration:underline}
   #jag-login .err{color:#b42318;font-size:13px;min-height:18px;margin-top:10px}
-  #jag-login .hint{color:#5b6684;font-size:12px;margin-top:4px}`;
+  #jag-login .hint{color:#5b6684;font-size:12px;margin-top:4px}
+  #jag-login select{width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border:1px solid #c9cfdd;border-radius:9px;background:#fff;color:inherit}
+  #jag-login .two{display:flex;gap:10px}#jag-login .two>div{flex:1;min-width:0}
+  #jag-login .ok{color:#067647;font-size:13px;margin-top:10px}`;
 
   function el(html) { const d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstChild; }
 
@@ -32,59 +35,114 @@
     if (!document.getElementById("jag-css")) { const s = document.createElement("style"); s.id = "jag-css"; s.textContent = CSS; document.head.appendChild(s); }
     let box = document.getElementById("jag-login");
     if (!box) { box = el('<div id="jag-login" role="dialog" aria-modal="true" aria-label="Sign in"></div>'); document.body.appendChild(box); }
-    const draw = (mode, err) => {
-      const setup = mode === "setup";
+    const inp = (id, label, attrs) => '<label for="' + id + '">' + label + '</label><input id="' + id + '" ' + (attrs || "") + '>';
+    const pass2 = '<div class="hint">At least 8 characters.</div>' + inp("jl-pass2", "Type it again", 'type="password" autocomplete="new-password" required');
+    const fail = (msg, go, x) => {
+      go.disabled = false;
+      let t = (x && x.message) || "That didn't work. Try again.";
+      if (/invalid login credentials/i.test(t)) t = "That username and password don't match.";
+      if (/failed to fetch|network/i.test(t)) t = "Can't reach the team server. Check your connection.";
+      msg.textContent = t;
+    };
+    const draw = (mode, err, ok) => {
+      const setup = mode === "setup", create = mode === "create", newpass = mode === "newpass";
+      const sub = setup ? "First-time setup" : create ? "Create account" : newpass ? "Pick a new password" : "Sign in";
+      let fields;
+      if (create) {
+        fields = '<div class="two"><div>' + inp("jl-first", "First name", 'autocomplete="given-name" autocapitalize="words" required') +
+          '</div><div>' + inp("jl-last", "Last name", 'autocomplete="family-name" autocapitalize="words" required') + '</div></div>' +
+          inp("jl-user", "Username", 'name="username" autocomplete="username" autocapitalize="none" required') +
+          inp("jl-pass", "Password", 'type="password" autocomplete="new-password" required') + pass2 +
+          inp("jl-email", "Email", 'type="email" autocomplete="email" placeholder="Personal email" required') +
+          '<div class="two"><div><label for="jl-grade">Grade</label><select id="jl-grade" required><option value=""></option><option>9</option><option>10</option><option>11</option><option>12</option></select></div>' +
+          '<div><label for="jl-gender">Team</label><select id="jl-gender" required><option value=""></option><option value="M">Boys</option><option value="F">Girls</option></select></div></div>' +
+          inp("jl-sid", "Student ID", 'inputmode="numeric" autocomplete="off" required');
+      } else if (newpass) {
+        fields = inp("jl-pass", "New password", 'type="password" autocomplete="new-password" required') + pass2;
+      } else {
+        fields = inp("jl-user", "Username", 'name="username" autocomplete="username" autocapitalize="words" required') +
+          (setup ? inp("jl-code", "Setup code", 'autocomplete="one-time-code" autocapitalize="characters" maxlength="12" required') : '') +
+          inp("jl-pass", setup ? "Make a password" : "Password", 'type="password" autocomplete="' + (setup ? "new-password" : "current-password") + '" required') +
+          (setup ? pass2 : '');
+      }
+      const links = newpass ? '' : create || setup
+        ? '<button class="link" type="button" data-mode="signin">Back to sign in</button>'
+        : '<button class="link" type="button" data-mode="create">Create account</button><br><button class="link" type="button" data-mode="setup">First time? Set up your account</button>';
       box.innerHTML = '<form class="box" autocomplete="on" novalidate>' +
-        '<div class="logo" role="img" aria-label="Jaguars"></div><h1>Jaguars Track &amp; Field</h1><p class="sub">' + (setup ? "First-time setup" : "Sign in") + '</p>' +
-        '<label for="jl-user">Username</label><input id="jl-user" name="username" autocomplete="username" autocapitalize="words" required>' +
-        (setup ? '<label for="jl-code">Setup code</label><input id="jl-code" autocomplete="one-time-code" autocapitalize="characters" maxlength="12" required>' : '') +
-        '<label for="jl-pass">' + (setup ? "Make a password" : "Password") + '</label><input id="jl-pass" type="password" autocomplete="' + (setup ? "new-password" : "current-password") + '" required>' +
-        (setup ? '<div class="hint">At least 8 characters.</div><label for="jl-pass2">Type it again</label><input id="jl-pass2" type="password" autocomplete="new-password" required>' : '') +
+        '<div class="logo" role="img" aria-label="Jaguars"></div><h1>Jaguars Track &amp; Field</h1><p class="sub">' + sub + '</p>' +
+        fields +
+        (ok ? '<div class="ok" role="status">' + ok + '</div>' : '') +
         '<div class="err" role="alert">' + (err || "") + '</div>' +
-        '<button class="go" type="submit">' + (setup ? "Set up and sign in" : "Sign in") + '</button>' +
-        '<button class="link" type="button" data-mode="' + (setup ? "signin" : "setup") + '">' + (setup ? "I already set up my account" : "First time? Set up your account") + '</button>' +
-        '</form>';
+        '<button class="go" type="submit">' + (setup ? "Set up and sign in" : create ? "Create account" : newpass ? "Save and sign in" : "Sign in") + '</button>' +
+        links + '</form>';
       const f = box.querySelector("form"), msg = box.querySelector(".err"), go = box.querySelector(".go");
-      box.querySelector(".link").onclick = () => draw(box.querySelector(".link").dataset.mode, "");
+      const val = id => { const i = f.querySelector("#" + id); return i ? i.value.trim() : ""; };
+      box.querySelectorAll(".link").forEach(b => { b.onclick = () => draw(b.dataset.mode, ""); });
       f.onsubmit = async e => {
         e.preventDefault(); msg.textContent = "";
-        const u = f.querySelector("#jl-user").value.trim(), p = f.querySelector("#jl-pass").value;
-        if (!u || !p) { msg.textContent = "Enter your username and password."; return; }
+        const p = f.querySelector("#jl-pass").value;
         go.disabled = true;
         try {
           const J = await LIB;
-          let me;
-          if (setup) {
-            const code = f.querySelector("#jl-code").value.trim();
-            if (!code) throw new Error("Enter your setup code.");
+          if (setup || create || newpass) {
             if (p.length < 8) throw new Error("Password needs at least 8 characters.");
             if (p !== f.querySelector("#jl-pass2").value) throw new Error("The two passwords don't match.");
+          }
+          if (newpass) {
+            await J.changeMyPassword(p);
+            const me = await J.loadMe();
+            box.remove(); start(J, me); return;
+          }
+          if (create) {
+            const fv = { first: val("jl-first"), last: val("jl-last"), username: val("jl-user"), password: p,
+                         email: val("jl-email"), grade: val("jl-grade"), studentId: val("jl-sid"), gender: val("jl-gender") };
+            if (!fv.first || !fv.last || !fv.username || !fv.email || !fv.grade || !fv.studentId || !fv.gender) throw new Error("Fill in every box.");
+            await J.signUp(fv);
+            draw("signin", "", "Account created. A coach has to approve it before you can sign in.");
+            return;
+          }
+          const u = val("jl-user");
+          if (!u || !p) throw new Error("Enter your username and password.");
+          let me;
+          if (setup) {
+            const code = val("jl-code");
+            if (!code) throw new Error("Enter your setup code.");
             me = await J.setUpAccount(u, code, p);
           } else {
             me = await J.signIn(u, p);
           }
-          if (!me || !me.active) { await J.signOut(); throw new Error("This login isn't on the team roster. Ask a coach."); }
-          box.remove(); start(J, me);
-        } catch (x) {
-          go.disabled = false;
-          let t = (x && x.message) || "That didn't work. Try again.";
-          if (/invalid login credentials/i.test(t)) t = "That username and password don't match.";
-          if (/failed to fetch|network/i.test(t)) t = "Can't reach the team server. Check your connection.";
-          msg.textContent = t;
-        }
+          await enter(J, me, t => { throw new Error(t); });
+        } catch (x) { fail(msg, go, x); }
       };
-      setTimeout(() => { const i = box.querySelector("#jl-user"); if (i) i.focus(); }, 0);
+      setTimeout(() => { const i = box.querySelector("input"); if (i) i.focus(); }, 0);
     };
+    showLogin.draw = draw;
     draw(startMode || "signin", startErr || "");
+  }
+
+  /* signed in: waiting for approval, must pick a new password, or straight in */
+  async function enter(J, me, stop) {
+    if (!me || !me.active) {
+      const pending = !me && (await J.mySignupStatus()) === "pending";
+      await J.signOut();
+      return stop(pending ? "A coach hasn't approved your account yet." : "This login isn't on the team roster. Ask a coach.");
+    }
+    if (await J.mustChangePassword()) {
+      if (!document.getElementById("jag-login")) showLogin("newpass");
+      else showLogin.draw("newpass", "");
+      return;
+    }
+    const box = document.getElementById("jag-login"); if (box) box.remove();
+    start(J, me);
   }
 
   async function boot() {
     try {
       const J = await LIB;
+      const { data: s } = await J.sb.auth.getSession();
+      if (!s || !s.session) return showLogin("signin", "");
       const me = await J.loadMe();
-      if (me && me.active) return start(J, me);
-      if (me) await J.signOut();
-      showLogin("signin", me ? "This login isn't on the team roster. Ask a coach." : "");
+      await enter(J, me, t => showLogin("signin", t));
     } catch (x) {
       showLogin("signin", "Can't reach the team server. Check your connection, then reload.");
     }
@@ -344,7 +402,7 @@
       try { await J.newSetupCode(r.dataset.jagcode); delete loginCache[r.dataset.jagcode]; fillLogin(J, r.dataset.jagcode, box); } catch (x) { alert("Couldn't make a new code: " + x.message); }
       return;
     }
-    const pid = r.dataset.jagreset, p = prompt("Temporary password for them (at least 8 characters). They can change it after signing in.");
+    const pid = r.dataset.jagreset, p = prompt("Temporary password for them (at least 8 characters). They'll pick a new one when they sign in.");
     if (p == null) return;
     if (p.length < 8) { alert("Password needs at least 8 characters."); return; }
     try { await J.resetPassword(pid, p); alert("Done. Give them the temporary password."); } catch (x) { alert("Couldn't reset it: " + x.message); }
@@ -365,6 +423,51 @@
     sec.innerHTML = "<h3>Coaches</h3>" + cs.map(c => '<div class="li"><span>' + escH(c.username) + '</span><span class="r">' +
       (c.user_id ? "Set up" : '<b class="num">' + escH(code[c.id] || "None") + "</b>") + "</span></div>").join("");
     el.appendChild(sec);
+  };
+
+  /* ===================== any coach: accounts waiting for approval (on the Coach page) ===================== */
+  JAG.fillPending = async el => {
+    if (!el || !JAG.me || JAG.me.athlete) return;
+    const J = await LIB;
+    const [reqs, { data: ps }, { data: pp }] = await Promise.all([
+      J.signupRequests().catch(() => []),
+      J.sb.from("profiles").select("id, first_name, last_name, grade").eq("role", "athlete").is("user_id", null),
+      J.sb.from("profile_private").select("profile_id, student_id")
+    ]);
+    const old = el.querySelector("#jag-pending"); if (old) old.remove();
+    if (!reqs.length || !document.body.contains(el)) return;
+    const sid = {}; (pp || []).forEach(r => { if (r.student_id) sid[r.profile_id] = String(r.student_id).trim().toLowerCase(); });
+    const nm = (a, b) => ((a || "") + " " + (b || "")).trim().toLowerCase().replace(/\s+/g, " ");
+    const roster = (ps || []).slice().sort((a, b) => nm(a.last_name, a.first_name).localeCompare(nm(b.last_name, b.first_name)));
+    const gl = { M: "Boys", F: "Girls" };
+    const sec = document.createElement("section"); sec.className = "card"; sec.id = "jag-pending";
+    sec.innerHTML = "<h3>Pending accounts</h3>" + reqs.map(r => {
+      const id = String(r.student_id || "").trim().toLowerCase(), n = nm(r.first_name, r.last_name);
+      const match = roster.find(a => id && sid[a.id] === id) || roster.find(a => !sid[a.id] && nm(a.first_name, a.last_name) === n);
+      const opts = '<option value="">New athlete</option>' + roster.map(a => '<option value="' + a.id + '"' + (match && match.id === a.id ? " selected" : "") + ">" +
+        escH(((a.first_name || "") + " " + (a.last_name || "")).trim()) + (a.grade ? " (" + a.grade + ")" : "") + (sid[a.id] && sid[a.id] === id ? " ID match" : "") + "</option>").join("");
+      return '<div class="jag-req" data-req="' + r.id + '" style="padding:10px 0;border-top:1px solid rgba(127,127,127,.25)">' +
+        "<div><b>" + escH(r.first_name + " " + r.last_name) + "</b></div>" +
+        '<div style="font-size:13px;opacity:.75">' + escH([r.username, r.grade ? "Grade " + r.grade : "", gl[r.gender] || "", r.student_id ? "ID " + r.student_id : "", r.email].filter(Boolean).join(" · ")) + "</div>" +
+        '<select aria-label="Roster match" style="width:100%;margin:8px 0;font:inherit;padding:6px">' + opts + "</select>" +
+        '<button class="btn small" type="button" data-jagapprove="' + r.id + '">Approve</button> ' +
+        '<button class="btn ghost small" type="button" data-jagdeny="' + r.id + '">Deny</button></div>';
+    }).join("");
+    el.prepend(sec);
+    sec.onclick = async e => {
+      const b = e.target.closest("[data-jagapprove],[data-jagdeny]"); if (!b) return;
+      const row = b.closest(".jag-req");
+      try {
+        if (b.dataset.jagdeny) {
+          if (!confirm("Deny this account?")) return;
+          b.disabled = true; await J.denySignup(b.dataset.jagdeny);
+        } else {
+          b.disabled = true; await J.approveSignup(b.dataset.jagapprove, row.querySelector("select").value || null);
+        }
+        row.remove();
+        if (!sec.querySelector(".jag-req")) sec.remove();
+      } catch (x) { b.disabled = false; alert(x.message); }
+    };
   };
 
   /* ===================== hand the tools to the app ===================== */

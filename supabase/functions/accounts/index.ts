@@ -1,8 +1,12 @@
 // Jaguars Track Hub : "accounts" Edge Function
-// Handles the three things a phone can't do safely on its own:
-//   claim   - a kid (or coach) uses their username + setup code to set their own password
-//   reset   - any coach sets a temporary password for someone who forgot theirs
-//   remove  - any coach removes someone's login (dropped athlete); roster history stays
+// Handles the things a phone can't do safely on its own:
+//   claim    - a kid (or coach) uses their username + setup code to set their own password
+//   signup   - anyone asks for an account; the login waits until a coach approves it
+//   approve  - any coach approves a request: links it to a roster athlete or adds a new one
+//   deny     - any coach turns a request down (its login is deleted)
+//   reset    - any coach sets a temporary password; they pick a new one at next sign-in
+//   password_changed - the signed-in person picked their new password after a reset
+//   remove   - any coach removes someone's login (dropped athlete); roster history stays
 //
 // Deploy: Supabase > Edge Functions > Deploy a new function > Via Editor,
 // name it  accounts , paste this file, Deploy. Then turn OFF "Verify JWT"
@@ -38,7 +42,8 @@ function adminKey(): string {
 }
 
 // Made on first use, so a setup problem shows as a readable error instead of a crash
-let adminClient: ReturnType<typeof createClient> | null = null;
+// deno-lint-ignore no-explicit-any
+let adminClient: any = null;
 function getAdmin() {
   if (!adminClient) {
     const key = adminKey();
@@ -65,12 +70,20 @@ const slug = (u: string) =>
 
 const loginEmail = (username: string) => `${slug(username)}@${LOGIN_DOMAIN}`;
 
-async function callerIsCoach(req: Request): Promise<boolean> {
+async function caller(req: Request) {
   const admin = getAdmin();
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!token) return false;
+  if (!token) return null;
   const { data, error } = await admin.auth.getUser(token);
-  if (error || !data?.user) return false;
+  if (error || !data?.user) return null;
+  return data.user;
+}
+
+async function callerIsCoach(req: Request): Promise<boolean> {
+  const admin = getAdmin();
+  const user = await caller(req);
+  if (!user) return false;
+  const data = { user };
   const { data: p } = await admin
     .from("profiles")
     .select("role, active")
@@ -116,7 +129,7 @@ async function handle(req: Request): Promise<Response> {
       console.error("claim lookup failed", findErr);
       return reply(500, { error: "Server setup problem: " + findErr.message });
     }
-    const person = (people || []).find((p) => slug(p.username) === slug(username));
+    const person = (people || []).find((p: any) => slug(p.username) === slug(username));
     const priv = Array.isArray(person?.profile_private) ? person?.profile_private[0] : person?.profile_private;
     const saved = priv?.setup_code?.toUpperCase();
     if (!person || !saved || saved !== code) {
@@ -143,8 +156,100 @@ async function handle(req: Request): Promise<Response> {
     return reply(200, { ok: true });
   }
 
+  // ---- signup: ask for an account (anyone) ----
+  if (body.action === "signup") {
+    const t = (v: unknown, n = 80) => String(v ?? "").trim().slice(0, n);
+    const first = t(body.first), last = t(body.last), username = t(body.username, 40);
+    const email = t(body.email, 120).toLowerCase(), studentId = t(body.student_id, 20);
+    const password = String(body.password || "");
+    const grade = Number(body.grade), gender = t(body.gender, 1).toUpperCase();
+    if (!first || !last) return reply(400, { error: "Enter your first and last name." });
+    if (!slug(username)) return reply(400, { error: "Pick a username." });
+    if (password.length < 8) return reply(400, { error: "Password needs at least 8 characters." });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply(400, { error: "Enter a working email." });
+    if (![9, 10, 11, 12].includes(grade)) return reply(400, { error: "Pick your grade." });
+    if (!studentId) return reply(400, { error: "Enter your student ID." });
+    if (gender !== "M" && gender !== "F") return reply(400, { error: "Pick boys or girls." });
+
+    const { count } = await admin.from("signup_requests").select("id", { count: "exact", head: true });
+    if ((count ?? 0) >= 300) return reply(429, { error: "Too many accounts are waiting. Ask a coach." });
+    const [{ data: ps }, { data: rs }] = await Promise.all([
+      admin.from("profiles").select("username"),
+      admin.from("signup_requests").select("username"),
+    ]);
+    const taken = [...(ps || []), ...(rs || [])].some((x: { username: string }) => slug(x.username) === slug(username));
+    if (taken) return reply(400, { error: "That username is taken. Try another." });
+
+    const { data: made, error } = await admin.auth.admin.createUser({
+      email: loginEmail(username),
+      password,
+      email_confirm: true,
+      user_metadata: { username },
+    });
+    if (error || !made?.user) {
+      if (/already|registered|exists/i.test(error?.message || "")) return reply(400, { error: "That username is taken. Try another." });
+      return reply(400, { error: error?.message || "Couldn't make the account." });
+    }
+    const { error: insErr } = await admin.from("signup_requests").insert({
+      user_id: made.user.id, username, first_name: first, last_name: last,
+      email, grade, student_id: studentId, gender,
+    });
+    if (insErr) {
+      await admin.auth.admin.deleteUser(made.user.id);
+      if (/duplicate|unique/i.test(insErr.message)) return reply(400, { error: "That username is taken. Try another." });
+      return reply(500, { error: "Server setup problem: " + insErr.message });
+    }
+    return reply(200, { ok: true });
+  }
+
+  // ---- password_changed: clears "pick a new password" after a reset ----
+  if (body.action === "password_changed") {
+    const user = await caller(req);
+    if (!user) return reply(401, { error: "Please sign in again." });
+    await admin.auth.admin.updateUserById(user.id, { app_metadata: { must_change_password: false } });
+    return reply(200, { ok: true });
+  }
+
   // ---- everything below is coaches only ----
   if (!(await callerIsCoach(req))) return reply(403, { error: "Coaches only." });
+
+  if (body.action === "approve" || body.action === "deny") {
+    const { data: r } = await admin.from("signup_requests").select("*").eq("id", body.request_id || "").maybeSingle();
+    if (!r) return reply(404, { error: "That request is gone. It may already be handled." });
+
+    if (body.action === "deny") {
+      await admin.from("signup_requests").delete().eq("id", r.id);
+      await admin.auth.admin.deleteUser(r.user_id);
+      return reply(200, { ok: true });
+    }
+
+    let pid = body.profile_id || "";
+    if (pid) {
+      const { data: p } = await admin.from("profiles").select("id, role, user_id, first_name, last_name, grade, gender").eq("id", pid).maybeSingle();
+      if (!p || p.role !== "athlete") return reply(404, { error: "Couldn't find that athlete." });
+      if (p.user_id) return reply(400, { error: "That athlete already has a login." });
+      const { error: upErr } = await admin.from("profiles").update({
+        user_id: r.user_id, username: r.username, active: true,
+        first_name: p.first_name || r.first_name, last_name: p.last_name || r.last_name,
+        grade: r.grade ?? p.grade, gender: r.gender ?? p.gender,
+      }).eq("id", pid);
+      if (upErr) return reply(400, { error: /duplicate|unique/i.test(upErr.message) ? "That username is taken on the roster." : upErr.message });
+    } else {
+      const { data: np, error: npErr } = await admin.from("profiles").insert({
+        user_id: r.user_id, username: r.username, first_name: r.first_name, last_name: r.last_name,
+        role: "athlete", grade: r.grade, gender: r.gender,
+      }).select("id").single();
+      if (npErr || !np) return reply(400, { error: npErr?.message || "Couldn't add them to the roster." });
+      pid = np.id;
+    }
+    const { data: priv } = await admin.from("profile_private").select("student_id").eq("profile_id", pid).maybeSingle();
+    await admin.from("profile_private").upsert({
+      profile_id: pid, setup_code: null, email: r.email,
+      student_id: priv?.student_id || r.student_id,
+    }, { onConflict: "profile_id" });
+    await admin.from("signup_requests").delete().eq("id", r.id);
+    return reply(200, { ok: true, profile_id: pid });
+  }
 
   const { data: person } = await admin
     .from("profiles")
@@ -157,7 +262,7 @@ async function handle(req: Request): Promise<Response> {
     const password = body.password || "";
     if (password.length < 8) return reply(400, { error: "Password needs at least 8 characters." });
     if (!person.user_id) return reply(400, { error: "They haven't set up yet. Give them their setup code." });
-    const { error } = await admin.auth.admin.updateUserById(person.user_id, { password });
+    const { error } = await admin.auth.admin.updateUserById(person.user_id, { password, app_metadata: { must_change_password: true } });
     if (error) return reply(400, { error: error.message });
     return reply(200, { ok: true });
   }

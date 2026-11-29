@@ -1,0 +1,105 @@
+name: Test create-account and approval
+
+# Runs the whole "Create account -> coach approves -> sign in -> reset" path
+# against the live project with made-up test accounts, then deletes them.
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: qgfiswvzgtnqpzxcryic
+    steps:
+      - name: Test
+        run: |
+          set -uo pipefail
+          URL="https://$PROJECT_REF.supabase.co"
+          keys=$(curl -s -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$PROJECT_REF/api-keys?reveal=true")
+          ANON=$(echo "$keys" | jq -r '[.[] | select(.name=="anon")][0].api_key')
+          SRV=$(echo "$keys" | jq -r '[.[] | select(.name=="service_role")][0].api_key')
+          echo "::add-mask::$ANON"; echo "::add-mask::$SRV"
+          [ -n "$ANON" ] && [ "$ANON" != null ] && [ -n "$SRV" ] && [ "$SRV" != null ] || { echo "Couldn't read project keys"; exit 1; }
+
+          R="zz$GITHUB_RUN_ID"; PW="Tp-$(openssl rand -hex 8)"; PW2="Tn-$(openssl rand -hex 8)"
+          FAIL=0; USERS=(); PROFILES=()
+          ok()  { echo "PASS  $1"; }
+          bad() { echo "FAIL  $1"; FAIL=1; }
+          fn()  { curl -s -X POST "$URL/functions/v1/accounts" -H "apikey: $ANON" -H "Authorization: Bearer ${2:-$ANON}" -H "Content-Type: application/json" -d "$1"; }
+          login() { curl -s -X POST "$URL/auth/v1/token?grant_type=password" -H "apikey: $ANON" -H "Content-Type: application/json" -d "{\"email\":\"$1@jvhs-track.app\",\"password\":\"$2\"}"; }
+          rest() { curl -s "$URL/rest/v1/$1" -H "apikey: $ANON" -H "Authorization: Bearer $2"; }
+          adm()  { curl -s -X "$1" "$URL/$2" -H "apikey: $SRV" -H "Authorization: Bearer $SRV" -H "Content-Type: application/json" -H "Prefer: return=representation" ${3:+-d "$3"}; }
+          signup() { fn "{\"action\":\"signup\",\"first\":\"Zz\",\"last\":\"Tester$2\",\"username\":\"$1\",\"password\":\"$PW\",\"email\":\"zz@example.com\",\"grade\":10,\"student_id\":\"$3\",\"gender\":\"M\"}"; }
+          cleanup() {
+            for r in "${USERS[@]}"; do adm DELETE "rest/v1/signup_requests?user_id=eq.$r" >/dev/null; done
+            for p in "${PROFILES[@]}"; do adm DELETE "rest/v1/profiles?id=eq.$p" >/dev/null; done
+            for u in "${USERS[@]}"; do adm DELETE "auth/v1/admin/users/$u" >/dev/null; done
+            left=$(adm GET "rest/v1/profiles?select=id&username=ilike.zz*$GITHUB_RUN_ID*" | jq length)
+            echo "Cleanup: test profiles left = $left"
+          }
+          trap cleanup EXIT
+          uid_of() { echo "$1" | jq -r '.user.id // empty'; }
+
+          # ---- 1. create an account (no sign-in needed)
+          r=$(signup "$R.a" A "ZZID-$R-A"); [ "$(echo "$r" | jq -r .ok)" = true ] && ok "create account" || bad "create account: $r"
+          r=$(signup "$R.a" A "ZZID-$R-A"); echo "$r" | grep -q "taken" && ok "same username refused" || bad "same username: $r"
+          r=$(fn '{"action":"signup","first":"Zz","last":"T","username":"zzx'$R'","password":"short","email":"zz@example.com","grade":10,"student_id":"1","gender":"M"}'); echo "$r" | grep -q "8 characters" && ok "short password refused" || bad "short password: $r"
+
+          # ---- 2. waiting account can sign in but sees nothing
+          t=$(login "$R.a" "$PW"); A_TOK=$(echo "$t" | jq -r '.access_token // empty'); A_UID=$(uid_of "$t"); [ -n "$A_UID" ] && USERS+=("$A_UID")
+          [ -n "$A_TOK" ] && ok "waiting login signs in" || bad "waiting login: $t"
+          [ "$(rest "profiles?select=id&user_id=eq.$A_UID" "$A_TOK" | jq length)" = 0 ] && ok "waiting login has no profile" || bad "waiting login has a profile"
+          s=$(curl -s -X POST "$URL/rest/v1/rpc/my_signup_status" -H "apikey: $ANON" -H "Authorization: Bearer $A_TOK" -H "Content-Type: application/json" -d '{}')
+          [ "$s" = '"pending"' ] && ok "status says pending" || bad "status: $s"
+          [ "$(rest "signup_requests?select=id" "$A_TOK" | jq length)" = 0 ] && ok "athlete can't see the pending list" || bad "athlete sees pending list"
+          [ "$(rest "profiles?select=id&limit=5" "$A_TOK" | jq 'if type=="array" then length else 0 end')" = 0 ] && ok "waiting login can't read the roster" || bad "waiting login reads the roster"
+          r=$(fn "{\"action\":\"approve\",\"request_id\":\"x\"}" "$A_TOK"); echo "$r" | grep -q "Coaches only" && ok "athlete can't approve" || bad "athlete approve: $r"
+
+          # ---- 3. a test coach
+          c=$(adm POST auth/v1/admin/users "{\"email\":\"$R.coach@jvhs-track.app\",\"password\":\"$PW\",\"email_confirm\":true}"); C_UID=$(echo "$c" | jq -r '.id // empty'); [ -n "$C_UID" ] && USERS+=("$C_UID")
+          cp=$(adm POST rest/v1/profiles "{\"user_id\":\"$C_UID\",\"username\":\"$R.coach\",\"first_name\":\"Zz\",\"last_name\":\"Coach\",\"role\":\"coach\"}"); C_PID=$(echo "$cp" | jq -r '.[0].id // empty'); [ -n "$C_PID" ] && PROFILES+=("$C_PID")
+          C_TOK=$(login "$R.coach" "$PW" | jq -r '.access_token // empty'); [ -n "$C_TOK" ] && ok "test coach ready" || { bad "test coach"; exit 1; }
+
+          # ---- 4. coach sees it and approves as a new athlete
+          req=$(rest "signup_requests?select=id,username,grade,student_id&user_id=eq.$A_UID" "$C_TOK"); RID=$(echo "$req" | jq -r '.[0].id // empty')
+          [ -n "$RID" ] && ok "coach sees pending account" || bad "coach pending list: $req"
+          r=$(fn "{\"action\":\"approve\",\"request_id\":\"$RID\",\"profile_id\":\"\"}" "$C_TOK"); A_PID=$(echo "$r" | jq -r '.profile_id // empty'); [ -n "$A_PID" ] && PROFILES+=("$A_PID")
+          [ -n "$A_PID" ] && ok "approved as new athlete" || bad "approve: $r"
+          t=$(login "$R.a" "$PW"); A_TOK=$(echo "$t" | jq -r '.access_token // empty')
+          p=$(rest "profiles?select=id,active,role,grade,gender&user_id=eq.$A_UID" "$A_TOK")
+          [ "$(echo "$p" | jq -r '.[0].active')" = true ] && [ "$(echo "$p" | jq -r '.[0].grade')" = 10 ] && ok "athlete signs in with a profile" || bad "after approve: $p"
+          pv=$(adm GET "rest/v1/profile_private?select=student_id,email,setup_code&profile_id=eq.$A_PID")
+          [ "$(echo "$pv" | jq -r '.[0].student_id')" = "ZZID-$R-A" ] && [ "$(echo "$pv" | jq -r '.[0].setup_code')" = null ] && [ "$(echo "$pv" | jq -r '.[0].email')" = zz@example.com ] && ok "student ID and email saved, no setup code" || bad "private row"
+          s=$(curl -s -X POST "$URL/rest/v1/rpc/my_signup_status" -H "apikey: $ANON" -H "Authorization: Bearer $A_TOK" -H "Content-Type: application/json" -d '{}')
+          [ "$s" = null ] && ok "no longer pending" || bad "status after approve: $s"
+
+          # ---- 5. approve onto an athlete already on the roster (history stays)
+          rp=$(adm POST rest/v1/profiles "{\"username\":\"$R.roster\",\"first_name\":\"Zz\",\"last_name\":\"RosterB\",\"role\":\"athlete\",\"grade\":9}"); B_PID=$(echo "$rp" | jq -r '.[0].id // empty'); [ -n "$B_PID" ] && PROFILES+=("$B_PID")
+          adm POST "rest/v1/profile_private?on_conflict=profile_id" "{\"profile_id\":\"$B_PID\",\"student_id\":\"ZZID-$R-B\"}" -H "Prefer: resolution=merge-duplicates" >/dev/null
+          adm PATCH "rest/v1/profile_private?profile_id=eq.$B_PID" "{\"student_id\":\"ZZID-$R-B\"}" >/dev/null
+          r=$(signup "$R.b" B "ZZID-$R-B"); [ "$(echo "$r" | jq -r .ok)" = true ] || bad "second sign-up: $r"
+          t=$(login "$R.b" "$PW"); B_UID=$(uid_of "$t"); [ -n "$B_UID" ] && USERS+=("$B_UID")
+          RID=$(rest "signup_requests?select=id&user_id=eq.$B_UID" "$C_TOK" | jq -r '.[0].id // empty')
+          r=$(fn "{\"action\":\"approve\",\"request_id\":\"$RID\",\"profile_id\":\"$B_PID\"}" "$C_TOK")
+          [ "$(echo "$r" | jq -r .profile_id)" = "$B_PID" ] && ok "approved onto roster athlete" || bad "roster approve: $r"
+          p=$(adm GET "rest/v1/profiles?select=user_id,username,grade,last_name&id=eq.$B_PID")
+          [ "$(echo "$p" | jq -r '.[0].user_id')" = "$B_UID" ] && [ "$(echo "$p" | jq -r '.[0].last_name')" = RosterB ] && [ "$(echo "$p" | jq -r '.[0].grade')" = 10 ] && ok "roster profile linked, name kept, grade updated" || bad "roster link: $p"
+          r=$(signup "$R.c" C "ZZID-$R-C"); t=$(login "$R.c" "$PW"); X_UID=$(uid_of "$t"); [ -n "$X_UID" ] && USERS+=("$X_UID")
+          RID=$(rest "signup_requests?select=id&user_id=eq.$X_UID" "$C_TOK" | jq -r '.[0].id // empty')
+          r=$(fn "{\"action\":\"approve\",\"request_id\":\"$RID\",\"profile_id\":\"$B_PID\"}" "$C_TOK"); echo "$r" | grep -q "already has a login" && ok "can't link two logins to one athlete" || bad "double link: $r"
+
+          # ---- 6. deny
+          r=$(fn "{\"action\":\"deny\",\"request_id\":\"$RID\"}" "$C_TOK"); [ "$(echo "$r" | jq -r .ok)" = true ] && ok "deny" || bad "deny: $r"
+          [ -z "$(login "$R.c" "$PW" | jq -r '.access_token // empty')" ] && ok "denied login is gone" || bad "denied login still works"
+
+          # ---- 7. coach reset -> must pick a new password
+          r=$(fn "{\"action\":\"reset\",\"profile_id\":\"$A_PID\",\"password\":\"$PW2\"}" "$C_TOK"); [ "$(echo "$r" | jq -r .ok)" = true ] && ok "coach reset" || bad "reset: $r"
+          t=$(login "$R.a" "$PW2"); A_TOK=$(echo "$t" | jq -r '.access_token // empty')
+          [ "$(echo "$t" | jq -r '.user.app_metadata.must_change_password')" = true ] && ok "temporary password asks for a new one" || bad "must change: $(echo "$t" | jq -c '.user.app_metadata // .error_description')"
+          curl -s -X PUT "$URL/auth/v1/user" -H "apikey: $ANON" -H "Authorization: Bearer $A_TOK" -H "Content-Type: application/json" -d "{\"password\":\"$PW\"}" >/dev/null
+          r=$(fn '{"action":"password_changed"}' "$A_TOK"); [ "$(echo "$r" | jq -r .ok)" = true ] || bad "password_changed: $r"
+          t=$(login "$R.a" "$PW")
+          [ "$(echo "$t" | jq -r '.user.app_metadata.must_change_password')" = false ] && ok "new password works, no more prompt" || bad "after change: $(echo "$t" | jq -c '.user.app_metadata // .error_description')"
+
+          echo; [ $FAIL = 0 ] && echo "ALL PASSED" || { echo "SOME FAILED"; exit 1; }
