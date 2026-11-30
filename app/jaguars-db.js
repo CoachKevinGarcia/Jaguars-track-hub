@@ -140,7 +140,9 @@
     try {
       const J = await LIB;
       const { data: s } = await J.sb.auth.getSession();
-      if (!s || !s.session) return showLogin("signin", "");
+      const join = /^#join$/i.test(location.hash);
+      if (join) try { history.replaceState(null, "", location.pathname + location.search); } catch (_) {}
+      if (!s || !s.session) return showLogin(join ? "create" : "signin", "");
       const me = await J.loadMe();
       await enter(J, me, t => showLogin("signin", t));
     } catch (x) {
@@ -163,6 +165,9 @@
     JAG.fillLogin = (pid, box) => fillLogin(J, pid, box);
     resolveSignedIn({ db: makeDb(sb, JAG.me), user: makeUser(sb, JAG.me), downloads: DOWNLOADS });
     sb.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT") location.reload(); });
+    let lastBeat = 0;
+    const beat = () => { if (document.visibilityState !== "visible" || Date.now() - lastBeat < 15000) return; lastBeat = Date.now(); sb.rpc("touch_seen").then(() => {}, () => {}); };
+    beat(); setInterval(beat, 60000); document.addEventListener("visibilitychange", beat);
   }
 
   /* ===================== the "db" tool ===================== */
@@ -423,6 +428,58 @@
     sec.innerHTML = "<h3>Coaches</h3>" + cs.map(c => '<div class="li"><span>' + escH(c.username) + '</span><span class="r">' +
       (c.user_id ? "Set up" : '<b class="num">' + escH(code[c.id] || "None") + "</b>") + "</span></div>").join("");
     el.appendChild(sec);
+  };
+
+  /* ===================== any coach: team numbers, who's online, last seen (on the Coach page) ===================== */
+  const ONLINE_MS = 150000;
+  let actHtml = "", actTimer = 0;
+  const seenText = (t, now) => {
+    if (!t) return "Never";
+    if (now - t < ONLINE_MS) return "Now";
+    const m = Math.round((now - t) / 60000), d = new Date(t), today = new Date(now); today.setHours(0, 0, 0, 0);
+    if (m < 60) return m + " min ago";
+    if (d >= today) return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const days = Math.ceil((today - d) / 86400000);
+    if (days <= 1) return "Yesterday";
+    if (days < 7) return d.toLocaleDateString([], { weekday: "short" });
+    return d.toLocaleDateString([], { month: "short", day: "numeric" });
+  };
+  const placeAct = (el, html) => {
+    let sec = el.querySelector("#jag-activity");
+    if (!sec) {
+      sec = document.createElement("section"); sec.className = "card"; sec.id = "jag-activity";
+      const tiles = el.querySelector(".tiles");
+      if (tiles) tiles.after(sec); else el.appendChild(sec);
+    }
+    sec.innerHTML = html;
+  };
+  JAG.fillActivity = async el => {
+    if (!el || !JAG.me || JAG.me.athlete) return;
+    if (actHtml) placeAct(el, actHtml);
+    if (!actTimer) actTimer = setInterval(() => {
+      const c = document.getElementById("co-body");
+      if (document.visibilityState === "visible" && c && c.querySelector("#jag-activity") && !c.closest("[hidden]")) JAG.fillActivity(c);
+    }, 30000);
+    const J = await LIB;
+    const [{ data: ps }, { data: seen }, { count: waiting }] = await Promise.all([
+      J.sb.from("profiles").select("id, username, first_name, last_name, role").eq("active", true).not("user_id", "is", null),
+      J.sb.from("profile_seen").select("profile_id, seen_at"),
+      J.sb.from("signup_requests").select("id", { count: "exact", head: true })
+    ]);
+    if (!ps || !document.body.contains(el)) return;
+    const now = Date.now(), at = {}; (seen || []).forEach(r => { at[r.profile_id] = Date.parse(r.seen_at) || 0; });
+    const wk = new Date(now); wk.setHours(0, 0, 0, 0); wk.setDate(wk.getDate() - wk.getDay());
+    const aths = ps.filter(p => p.role === "athlete");
+    const nm = p => p.role === "coach" ? p.username : ((p.first_name || "") + " " + (p.last_name || "")).trim() || p.username;
+    const rows = ps.filter(p => p.id !== JAG.me.id).sort((a, b) => (at[b.id] || 0) - (at[a.id] || 0) || nm(a).localeCompare(nm(b)));
+    actHtml = "<h3>Team</h3>" +
+      '<div class="stat3"><div><b>' + aths.length + "</b><span>Accounts</span></div><div><b>" + (waiting || 0) + "</b><span>Waiting</span></div><div><b>" +
+      aths.filter(p => at[p.id] >= wk.getTime()).length + "</b><span>This week</span></div></div>" +
+      (rows.length ? '<div style="max-height:400px;overflow:auto;margin-top:12px">' + rows.map(p => {
+        const on = at[p.id] && now - at[p.id] < ONLINE_MS;
+        return '<div class="li"><span><i class="dot" style="color:var(--ok);margin-right:8px' + (on ? "" : ";visibility:hidden") + '"></i>' + escH(nm(p)) + '</span><span class="r">' + seenText(at[p.id], now) + "</span></div>";
+      }).join("") + "</div>" : "");
+    placeAct(el, actHtml);
   };
 
   /* ===================== any coach: accounts waiting for approval (on the Coach page) ===================== */
