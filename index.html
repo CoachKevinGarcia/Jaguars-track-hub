@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-11-30.7";
+window.JAG_BUILD = "2026-11-30.8";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1578,7 +1578,7 @@ function renderToday(){
 
 /* ---------------- rankings ---------------- */
 const RK = ["PRs", "Recent", "Improved", "Points", "Records", "CIF & League"]; const recKey = t => { t = String(t); const m = t.match(/^(100|200|400|800|1600|3200) Meters$/); if (m) return m[1]; if (/Hurdles/.test(t)) return /^300/.test(t) ? "300H" : "HH"; if (/^Shot Put (12lb|4kg)/.test(t)) return "SP"; return ({"Discus": "DT", "High Jump": "HJ", "Long Jump": "LJ", "Triple Jump": "TJ"})[t] || null; };
-let rkSeason = null, recSel = null, recEv = 0, recTm = "A", rkTab = 0, rkEv = "100", rkSex = "W", rkSquad = "Girls Varsity";
+let rkSeason = null, recSel = null, recEv = 0, recTm = "A", recQ = "", rkTab = 0, rkEv = "100", rkSex = "W", rkSquad = "Girls Varsity";
 const evN = (e, sx) => e === "HH" ? (sx === "W" ? "100 hurdles" : sx === "M" ? "110 hurdles" : EVNAME.HH) : EVNAME[e];
 const rankOf = (a, e) => { const b = best(a, e); if (!b) return ""; const hi = FIELD.has(e); return 1 + actives(x => x.s === a.s && x.id !== a.id).filter(x => { const o = best(x, e); return o && (hi ? o.v > b.v : o.v < b.v); }).length; };
 let curMate = null, rkY = 0;
@@ -1594,14 +1594,30 @@ function renderMate(){
     return '<div class="tmday"><b>' + (dt ? DOW[dt.getDay()] + ", " + fmtD(dt) : "") + (mt ? " · " + esc(mt[1]) : "") + '</b>' + log.filter(r => (r.d || "") === d).map(r => '<div class="li"><span>' + esc(evN(r.ev, a.s) || r.ev) + '</span><span class="r"><b class="num">' + esc(r.m) + '</b>' + met(r.ev, r.m) + '</span></div>').join("") + '</div>'; }).join("") || '<div class="status">No marks logged this season yet.</div>') + '</section>';
   el.innerHTML = h;
 }
+const recFld = E => /Jump|Vault|Shot|Discus/.test(E.t);
+const recRows = E => { const allR = E.a || E.rows; return recFld(E) || recTm === "F" ? E.rows : recTm === "H" ? allR.filter(r => /[ch]$/.test(r.m)) : allR; };
+const recTmSeg = E => recQ.trim() || !recFld(E) ? '<nav class="seg" style="margin-top:10px">' + [["A", "All"], ["F", "FAT only"], ["H", "HT only"]].map(x => '<a href="#" data-rtm="' + x[0] + '"' + (recTm === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>').join("") + '</nav>' : "";
+const recRow = (E, r, i, sub) => { const a = me(); return '<div class="rank' + (a && r.n === a.n ? " me" : "") + '"' + tmGo(byName(r.n)) + '><span class="n">' + (i + 1) + '</span><span>' + esc(r.n) + '<small>' + (sub ? esc(sub) + " · " : "") + esc(r.y) + (r.mt ? " · " + esc(r.mt) : "") + '</small></span><span class="m">' + esc(r.m) + (r.w ? ' <small style="display:inline;font-weight:400">' + esc(r.w) + '</small>' : "") + (recFld(E) ? met("LJ", r.m) : "") + '</span></div>'; };
+function recList(E){
+  const q = recQ.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!q.length) { const L = recRows(E); return (L.length ? "" : '<div class="status">No marks</div>') + L.map((r, i) => recRow(E, r, i)).join(""); }
+  const hit = []; ["girls", "boys"].forEach(sx => { ((S.recs[sx] && S.recs[sx].events) || []).forEach((ev, ei) => recRows(ev).forEach((r, i) => { const n = String(r.n || "").toLowerCase(); if (q.every(w => n.includes(w))) hit.push({ev, r, i, ei}); })); });
+  hit.sort((x, y) => String(x.r.n).localeCompare(String(y.r.n)) || x.ei - y.ei);
+  return hit.map(x => recRow(x.ev, x.r, x.i, x.ev.t)).join("") || '<div class="status">No marks</div>';
+}
+document.addEventListener("input", e => {
+  if (e.target.id !== "rec-q") return; recQ = e.target.value;
+  const R = S.recs[rkSex === "W" ? "girls" : "boys"], evs = (R && R.events) || [], E = evs[recEv]; if (!E) return;
+  $("#rec-evl").hidden = !!recQ.trim(); $("#rec-tm").innerHTML = recTmSeg(E); $("#rec-list").innerHTML = recList(E);
+});
 function renderRanks(){
   $("#rk-tabs").innerHTML = RK.map((t, i) => '<button type="button" data-rk="' + i + '" aria-selected="' + (i === rkTab) + '">' + t + '</button>').join("");
   const el = $("#rk-body"), a = me(), st = statusHTML(); let h = "";
   const sexSeg = '<nav class="seg"><a href="#" data-sex="W"' + (rkSex === "W" ? ' aria-current="page"' : '') + '>Girls</a><a href="#" data-sex="M"' + (rkSex === "M" ? ' aria-current="page"' : '') + '>Boys</a></nav>';
   if (st && rkTab < 3) { el.innerHTML = st; return; }
   if (rkTab === 4) {
-    const R = S.recs[rkSex === "W" ? "girls" : "boys"], evs = (R && R.events) || []; recEv = recSel ? evs.findIndex(e => e.t === recSel.t) : -1; if (recEv < 0) { const k = recSel ? recSel.k : rkEv; recEv = k ? evs.findIndex(e => recKey(e.t) === k) : -1; } if (recEv < 0) recEv = 0; const E = evs[recEv], names = new Set(actives().map(x => x.n.toLowerCase())), fld = E && /Jump|Vault|Shot|Discus/.test(E.t), allR = E ? (E.a || E.rows) : [], L = !E ? [] : fld || recTm === "F" ? E.rows : recTm === "H" ? allR.filter(r => /[ch]$/.test(r.m)) : allR, tmSeg = fld ? "" : '<nav class="seg" style="margin-top:10px">' + [["A", "All"], ["F", "FAT only"], ["H", "HT only"]].map(x => '<a href="#" data-rtm="' + x[0] + '"' + (recTm === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>').join("") + '</nav>';
-    h = sexSeg + (E ? '<section class="card"><div class="form" style="margin-top:0"><label>Event<select id="rec-ev">' + evs.map((e, i) => '<option value="' + i + '"' + (i === recEv ? " selected" : "") + '>' + esc(e.t) + '</option>').join("") + '</select></label></div>' + tmSeg + '<div style="margin-top:10px">' + (L.length ? "" : '<div class="status">No marks</div>') + L.map((r, i) => '<div class="rank' + (a && r.n === a.n ? " me" : "") + '"' + tmGo(byName(r.n)) + '><span class="n">' + (i + 1) + '</span><span>' + esc(r.n) + '<small>' + esc(r.y) + (r.mt ? " · " + esc(r.mt) : "") + '</small></span><span class="m">' + esc(r.m) + (r.w ? ' <small style="display:inline;font-weight:400">' + esc(r.w) + '</small>' : "") + (/Jump|Vault|Shot|Discus/.test(E.t) ? met("LJ", r.m) : "") + '</span></div>').join("") + '</div></section>' : '<div class="status">School records aren\'t loaded yet.</div>');
+    const R = S.recs[rkSex === "W" ? "girls" : "boys"], evs = (R && R.events) || []; recEv = recSel ? evs.findIndex(e => e.t === recSel.t) : -1; if (recEv < 0) { const k = recSel ? recSel.k : rkEv; recEv = k ? evs.findIndex(e => recKey(e.t) === k) : -1; } if (recEv < 0) recEv = 0; const E = evs[recEv], q = recQ.trim();
+    h = sexSeg + (E ? '<section class="card"><div class="form" style="margin-top:0"><input type="search" id="rec-q" placeholder="Search by name" aria-label="Search by name" autocomplete="off" value="' + esc(recQ) + '"><label id="rec-evl"' + (q ? " hidden" : "") + '>Event<select id="rec-ev">' + evs.map((e, i) => '<option value="' + i + '"' + (i === recEv ? " selected" : "") + '>' + esc(e.t) + '</option>').join("") + '</select></label></div><div id="rec-tm">' + recTmSeg(E) + '</div><div id="rec-list" style="margin-top:10px">' + recList(E) + '</div></section>' : '<div class="status">School records aren\'t loaded yet.</div>');
     el.innerHTML = h; $("#rk-sub").textContent = R && R.asof ? "As of " + fmtD(parseD(R.asof)) : ""; return;
   }
   if (rkTab === 5) {
