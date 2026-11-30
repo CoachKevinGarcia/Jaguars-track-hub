@@ -315,7 +315,7 @@ export async function messages(roomId, { before = null, limit = 50 } = {}) {
 }
 
 /** Send text and/or one photo (File from an <input type=file>) */
-export async function sendMessage(roomId, body, photoFile = null, onProgress = null) {
+export async function sendMessage(roomId, body, photoFile = null, onProgress = null, replyTo = null) {
   let media_path = null, media_type = null;
   if (photoFile && photoFile.type.startsWith("video/")) {
     ({ media_path, media_type } = await putVideo(roomId, photoFile, onProgress));
@@ -329,7 +329,7 @@ export async function sendMessage(roomId, body, photoFile = null, onProgress = n
   }
   try {
     return must(await sb.from("messages")
-      .insert({ room_id: roomId, sender_id: me.id, body: body?.trim() || null, media_path, media_type })
+      .insert({ room_id: roomId, sender_id: me.id, body: body?.trim() || null, media_path, media_type, ...(replyTo ? { reply_to: replyTo } : {}) })
       .select().single());
   } catch (e) {
     if (media_type && media_type.startsWith("video/")) videoCall({ action: "cancel", key: media_path }).catch(() => {});
@@ -379,6 +379,29 @@ export async function photoUrl(path) {
 }
 
 /** Hide your message (a copy stays for coaches) */
+/** Messages by id (for replies that quote one not loaded yet) */
+export async function messagesById(ids) {
+  if (!ids.length) return [];
+  return must(await sb.from("messages").select("*").in("id", ids));
+}
+
+/** Reactions on these messages: [{ message_id, profile_id, emoji }] */
+export async function reactions(messageIds) {
+  const out = [];
+  for (let i = 0; i < messageIds.length; i += 100) {
+    const part = messageIds.slice(i, i + 100);
+    out.push(...must(await sb.from("message_reactions").select("message_id, profile_id, emoji").in("message_id", part)));
+  }
+  return out;
+}
+export async function react(messageId, emoji) {
+  const { error } = await sb.from("message_reactions").insert({ message_id: messageId, profile_id: me.id, emoji });
+  if (error && error.code !== "23505") throw error;
+}
+export async function unreact(messageId, emoji) {
+  must(await sb.from("message_reactions").delete().eq("message_id", messageId).eq("profile_id", me.id).eq("emoji", emoji));
+}
+
 export async function deleteMessage(id) {
   must(await sb.rpc("delete_message", { msg: id }));
 }

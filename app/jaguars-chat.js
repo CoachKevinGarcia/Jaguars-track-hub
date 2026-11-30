@@ -25,7 +25,12 @@ const ICON = {
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   belloff: '<path d="M6 16V11a6 6 0 0 1 9.2-5.1M18 11v5l1.5 2H8"/><path d="M10 20.5a2 2 0 0 0 4 0"/><path d="M4 4l16 16"/>',
   video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',
+  reply: '<path d="M10 8L5 12l5 4"/><path d="M5 12h9a5 5 0 0 1 5 5v1"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
 };
+// Reactions (long-press a message)
+const EMO = [["like", "\u{1F44D}"], ["heart", "\u2764\uFE0F"], ["laugh", "\u{1F602}"], ["sad", "\u{1F622}"], ["wow", "\u{1F62E}"], ["dislike", "\u{1F44E}"]];
+const EMOJI = Object.fromEntries(EMO);
 const svg = (k, size = 22, sw = 2.2) =>
   `<svg aria-hidden="true" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
 
@@ -48,6 +53,9 @@ const C = {
   urls: {},            // photo path -> signed url
   sending: false,
   muted: new Set(),    // chats you muted
+  rx: {},              // message id -> [{ p: profile id, e: reaction }]
+  refs: {},            // message id -> quoted message not in this page (false = can't be seen)
+  reply: null,         // message being answered by the next send
 };
 let started = null, listTimer = 0, readTimer = 0, channel = null;
 
@@ -161,6 +169,7 @@ function listen() {
   if (channel) return;
   channel = sb.channel("jag-chat")
     .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, (p) => onMessage(p))
+    .on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, (p) => onReaction(p))
     .on("postgres_changes", { event: "*", schema: "public", table: "chat_rooms" }, () => refreshSoon())
     .on("postgres_changes", { event: "*", schema: "public", table: "chat_members" }, () => refreshSoon())
     .on("postgres_changes", { event: "*", schema: "public", table: "announcements" }, async () => { await loadAnn(); paintList(); })
@@ -175,13 +184,22 @@ function onMessage(p) {
   if (row && C.room && row.room_id === C.room) {
     const i = C.msgs.findIndex((m) => m.id === row.id);
     if (p.eventType === "DELETE") { if (i >= 0) C.msgs.splice(i, 1); }
-    else if (row.deleted_at && !isCoach()) { if (i >= 0) C.msgs.splice(i, 1); }
+    else if (row.deleted_at && !isCoach()) { if (i >= 0) C.msgs.splice(i, 1); delete C.rx[row.id]; }
     else if (i >= 0) C.msgs[i] = row;
     else C.msgs.push(row);
     paintMsgs(i < 0 && p.eventType === "INSERT");
     markReadSoon();
   }
   refreshSoon();
+}
+
+function onReaction(p) {
+  const r = p.eventType === "DELETE" ? p.old : p.new;
+  if (!r || r.message_id == null || !C.msgs.some((m) => m.id === r.message_id)) return;
+  const list = (C.rx[r.message_id] || []).filter((x) => !(x.p === r.profile_id && x.e === r.emoji));
+  if (p.eventType !== "DELETE") list.push({ p: r.profile_id, e: r.emoji });
+  C.rx[r.message_id] = list;
+  paintRx(r.message_id);
 }
 
 // ---------------------------------------------------------------------
@@ -254,7 +272,7 @@ const canPost = (r) => r && (r.kind === "team" || r.is_member);
 
 async function openRoom(id) {
   const el = roomEl();
-  if (C.room !== id) { C.room = id; C.msgs = []; C.more = false; C.photo = null; V.drop(C.video); C.video = null; }
+  if (C.room !== id) { C.room = id; C.msgs = []; C.more = false; C.photo = null; V.drop(C.video); C.video = null; C.rx = {}; C.reply = null; closeMenu(); }
   el.hidden = false;
   document.documentElement.classList.add("jc-open");
   if (window.visualViewport) { el.style.height = window.visualViewport.height + "px"; }
@@ -268,12 +286,13 @@ async function openRoom(id) {
     C.msgs = got; C.more = got.length === 50;
     paintMsgs(true);
     markReadSoon(0);
+    loadRx(got.map((m) => m.id));
   } catch (e) {
     const box = $("#jc-msgs"); if (box) box.innerHTML = `<p class="jc-err">${esc(e.message)}</p>`;
   }
 }
 function closeRoom() {
-  C.room = null; C.msgs = []; C.photo = null; V.drop(C.video); C.video = null;
+  C.room = null; C.msgs = []; C.photo = null; V.drop(C.video); C.video = null; C.rx = {}; C.reply = null; closeMenu();
   const el = $("#jc-room");
   if (el) { el.hidden = true; el.innerHTML = ""; el.style.transform = ""; }
   document.documentElement.classList.remove("jc-open");
@@ -286,7 +305,7 @@ function shell(r) {
     `<div class="jc-ht"><h1>${esc(roomTitle(r))}</h1>${subEl}</div>${muteBtn(r)}</header>` +
     `<main id="jc-msgs" class="jc-msgs" aria-live="polite"></main>` +
     (canPost(r) ?
-      `<div id="jc-pick" class="jc-pick" hidden></div><p id="jc-err" class="jc-err" role="alert" hidden></p>` +
+      `<div id="jc-reply" class="jc-reply" hidden></div><div id="jc-pick" class="jc-pick" hidden></div><p id="jc-err" class="jc-err" role="alert" hidden></p>` +
       `<form id="jc-form" class="jc-form" autocomplete="off">` +
       `<label class="jc-ph" aria-label="Add photo or video">${svg("photo", 22, 2)}<input type="file" id="jc-file" accept="image/*,video/*" hidden></label>` +
       `<input type="text" id="jc-text" aria-label="Message" placeholder="Message" enterkeyhint="send" maxlength="2000">` +
@@ -300,14 +319,66 @@ function bubble(m, r) {
   const mine = m.sender_id === C.me.id;
   const showName = !mine && (r.kind !== "dm" || !r.is_member);
   const canDel = !m.deleted_at && (mine || isCoach());
+  const quote = m.reply_to ? quoteHtml(m.reply_to) : "";
   const t = new Date(m.created_at);
   const isVid = !!m.media_path && String(m.media_type || "").startsWith("video/");
   const photo = !m.media_path ? "" : isVid ? `<div class="jc-vid" data-key="${esc(m.media_path)}">${vidInner(m.media_path)}</div>`
     : `<button type="button" class="jc-img" data-jc="photo" data-path="${esc(m.media_path)}" aria-label="Photo">${C.urls[m.media_path] ? `<img src="${esc(C.urls[m.media_path])}" alt="">` : ""}</button>`;
   return `<div class="jc-b${mine ? " me" : ""}${m.deleted_at ? " gone" : ""}" data-id="${m.id}"${canDel ? ' data-del="1"' : ""}>` +
-    (showName ? `<div class="jc-who">${esc(nameOf(m.sender_id))}</div>` : "") +
+    (showName ? `<div class="jc-who">${esc(nameOf(m.sender_id))}</div>` : "") + quote +
     photo + (m.body ? `<div class="jc-txt">${esc(m.body)}</div>` : "") +
-    `<div class="jc-at">${m.deleted_at ? `<span class="jc-del" role="img" aria-label="Deleted">${svg("trash", 13, 2)}</span>` : ""}${esc(fmtTime(t))}</div></div>`;
+    `<div class="jc-at">${m.deleted_at ? `<span class="jc-del" role="img" aria-label="Deleted">${svg("trash", 13, 2)}</span>` : ""}${esc(fmtTime(t))}</div></div>` +
+    rxHtml(m);
+}
+// What a quoted message looks like (inside a reply, and above the box while you write one)
+function snippet(m) {
+  if (m.body) return esc(m.body);
+  if (!m.media_path) return "";
+  return String(m.media_type || "").startsWith("video/") ? svg("video", 16, 2) : svg("photo", 16, 2);
+}
+const findMsg = (id) => C.msgs.find((x) => x.id === id) || C.refs[id];
+function quoteHtml(id) {
+  const q = findMsg(id);
+  if (q === undefined) return `<div class="jc-q"></div>`;
+  if (!q) return `<div class="jc-q gone"><span role="img" aria-label="Deleted">${svg("trash", 14, 2)}</span></div>`;
+  return `<div class="jc-q${q.deleted_at ? " gone" : ""}"><b>${esc(nameOf(q.sender_id))}</b><span>${snippet(q)}</span></div>`;
+}
+async function loadRefs() {
+  const want = [...new Set(C.msgs.map((m) => m.reply_to).filter((id) => id && findMsg(id) === undefined))];
+  if (!want.length) return;
+  const id = C.room;
+  try {
+    const got = await J.messagesById(want);
+    for (const w of want) C.refs[w] = got.find((g) => g.id === w) || false;
+    if (C.room === id) paintMsgs(false);
+  } catch (e) { /* leave the quotes empty */ }
+}
+// Reaction counts under a message
+function rxHtml(m) {
+  const list = m.deleted_at ? [] : C.rx[m.id] || [];
+  const mine = m.sender_id === C.me.id;
+  const chips = EMO.map(([k, e]) => {
+    const who = list.filter((x) => x.e === k);
+    if (!who.length) return "";
+    const me = who.some((x) => x.p === C.me.id);
+    return `<button type="button" class="jc-rc${me ? " on" : ""}" data-jc="who" data-id="${m.id}" data-e="${k}" aria-label="${e} ${who.length}">${e}<span>${who.length}</span></button>`;
+  }).join("");
+  return `<div class="jc-rx${mine ? " me" : ""}" data-for="${m.id}">${chips}</div>`;
+}
+function paintRx(id) {
+  const el = $(`#jc-msgs .jc-rx[data-for="${id}"]`), m = C.msgs.find((x) => x.id === id);
+  if (el && m) el.outerHTML = rxHtml(m);
+}
+async function loadRx(ids) {
+  if (!ids.length) return;
+  const room = C.room;
+  try {
+    const got = await J.reactions(ids);
+    if (C.room !== room) return;
+    for (const id of ids) C.rx[id] = [];
+    for (const r of got) (C.rx[r.message_id] = C.rx[r.message_id] || []).push({ p: r.profile_id, e: r.emoji });
+    ids.forEach(paintRx);
+  } catch (e) { /* no counts this time */ }
 }
 function paintMsgs(toBottom) {
   const box = $("#jc-msgs"), r = curRoom();
@@ -322,6 +393,7 @@ function paintMsgs(toBottom) {
   box.innerHTML = h;
   loadPhotos();
   loadVideos();
+  loadRefs();
   if (toBottom || nearBottom) box.scrollTop = box.scrollHeight;
 }
 async function loadPhotos() {
@@ -370,6 +442,7 @@ async function loadOlder() {
     C.msgs = got.concat(C.msgs.filter((m) => !got.some((g) => g.id === m.id)));
     paintMsgs(false);
     box.scrollTop = box.scrollHeight - h0;
+    loadRx(got.map((m) => m.id));
   } catch (e) { /* try again on the next scroll */ }
   finally { C.loadingOlder = false; }
 }
@@ -420,7 +493,7 @@ async function send() {
   if (!text && !C.photo && !C.video) return;
   C.sending = true; showErr("");
   const btn = $(".jc-send"); if (btn) btn.disabled = true;
-  const id = C.room, vid = C.video;
+  const id = C.room, vid = C.video, rep = C.reply;
   try {
     let file = C.photo;
     if (vid) {
@@ -429,8 +502,9 @@ async function send() {
       if (!vid.out) vid.out = await V.shrink(vid, (f) => progress(f / 2));
       file = vid.out;
     }
-    const m = await J.sendMessage(id, text, file, vid ? (f) => progress(0.5 + f / 2) : null);
+    const m = await J.sendMessage(id, text, file, vid ? (f) => progress(0.5 + f / 2) : null, rep ? rep.id : null);
     input.value = ""; C.photo = null;
+    if (C.reply === rep) { C.reply = null; paintReply(); }
     if (vid) { V.drop(vid); if (C.video === vid) C.video = null; }
     paintPick();
     if (C.room === id && !C.msgs.some((x) => x.id === m.id)) { C.msgs.push(m); paintMsgs(true); }
@@ -440,7 +514,7 @@ async function send() {
 }
 
 async function del(id) {
-  if (!confirm("Delete this message?")) return;
+  if (!(await askDelete())) return;
   try {
     await J.deleteMessage(id);
     const i = C.msgs.findIndex((m) => m.id === id);
@@ -547,6 +621,12 @@ async function history(withForm) {
       `<p class="jc-err" id="jc-gerr" role="alert" hidden></p><button type="submit" class="jc-btn">Post</button></form>` : "") +
     `<div class="jc-scroll">${all.map(item).join("")}</div>`);
 }
+function whoReacted(id, e) {
+  const ids = (C.rx[id] || []).filter((x) => x.e === e).map((x) => x.p);
+  if (!ids.length) return;
+  sheet(sheetHead(EMOJI[e] || "") +
+    `<div class="jc-list jc-scroll">${ids.map((p) => `<div class="jc-row jc-pr"><span class="jc-av dm" aria-hidden="true">${esc(initials(short(personName(p)))[0])}</span><span class="jc-mid"><span class="jc-name">${esc(personName(p))}</span></span></div>`).join("")}</div>`);
+}
 function viewPhoto(path) {
   const url = C.urls[path]; if (!url) return;
   const el = sheet(`<button type="button" class="jc-x jc-vx" data-jc="close" aria-label="Close">${svg("close", 26)}</button><img class="jc-full" src="${esc(url)}" alt="">`);
@@ -574,6 +654,15 @@ document.addEventListener("click", async (e) => {
   if (!t) return;
   const k = t.dataset.jc;
   if (k === "close") { closeSheet(); return; }
+  if (k === "menuclose") { closeMenu(); return; }
+  if (k === "react") { toggleReact(+t.dataset.id, t.dataset.e); return; }
+  if (k === "copy") { copyText(+t.dataset.id); return; }
+  if (k === "reply") { startReply(+t.dataset.id); return; }
+  if (k === "unreply") { C.reply = null; paintReply(); const i = $("#jc-text"); if (i) i.focus(); return; }
+  if (k === "delete") { const id = +t.dataset.id; closeMenu(); del(id); return; }
+  if (k === "askyes") { answerAsk(true); return; }
+  if (k === "askno") { answerAsk(false); return; }
+  if (k === "who") { whoReacted(+t.dataset.id, t.dataset.e); return; }
   if (k === "new") { newMenu(); return; }
   if (k === "notify") { notifySheet(); return; }
   if (k === "mute") {
@@ -679,27 +768,139 @@ document.addEventListener("change", async (e) => {
   }
 });
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("#jc-menu")) { if (askResolve) answerAsk(false); else closeMenu(); return; }
   if (e.key === "Escape" && $("#jc-sheet")) closeSheet();
 });
 
-// Long-press (or right-click) a message you can delete
-let pressTimer = 0, pressAt = null;
+// Long-press (or right-click) a message: reactions, reply, copy, delete
+let pressTimer = 0, pressAt = null, pressFired = false;
 document.addEventListener("pointerdown", (e) => {
-  const b = e.target.closest && e.target.closest("#jc-msgs .jc-b[data-del]");
-  if (!b || e.target.closest(".jc-img, .jc-vid")) return;
+  const b = e.target.closest && e.target.closest("#jc-msgs .jc-b[data-id]");
+  if (!b || e.target.closest(".jc-vid") || (e.pointerType === "mouse" && e.button !== 0)) return;
   pressAt = { x: e.clientX, y: e.clientY };
   clearTimeout(pressTimer);
-  pressTimer = setTimeout(() => { pressAt = null; del(+b.dataset.id); }, 550);
+  pressTimer = setTimeout(() => { pressAt = null; pressFired = true; openMenu(b); }, 500);
 });
 const cancelPress = () => { clearTimeout(pressTimer); pressAt = null; };
 document.addEventListener("pointerup", cancelPress);
 document.addEventListener("pointercancel", cancelPress);
 document.addEventListener("pointermove", (e) => { if (pressAt && Math.hypot(e.clientX - pressAt.x, e.clientY - pressAt.y) > 10) cancelPress(); });
 document.addEventListener("contextmenu", (e) => {
-  const b = e.target.closest && e.target.closest("#jc-msgs .jc-b[data-del]");
-  if (!b) return;
-  e.preventDefault(); cancelPress(); del(+b.dataset.id);
+  const b = e.target.closest && e.target.closest("#jc-msgs .jc-b[data-id]");
+  if (!b || e.target.closest(".jc-vid")) return;
+  e.preventDefault(); cancelPress(); openMenu(b);
 });
+// the tap that ends a long press doesn't also open the photo
+document.addEventListener("click", (e) => {
+  if (!pressFired) return;
+  pressFired = false;
+  if (e.target.closest && e.target.closest("#jc-msgs")) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+document.addEventListener("pointerdown", () => { pressFired = false; }, true);
+
+function menuEl() {
+  let el = $("#jc-menu");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "jc-menu";
+    document.body.appendChild(el);
+  }
+  return el;
+}
+function closeMenu() {
+  const el = $("#jc-menu");
+  if (el) el.remove();
+  const done = askResolve; askResolve = null;
+  if (done) done(false);
+}
+function openMenu(b) {
+  const id = +b.dataset.id, m = C.msgs.find((x) => x.id === id), r = curRoom();
+  if (!m || !r) return;
+  if ($("#jc-menu")?.dataset.id === String(id)) return;
+  closeMenu();
+  const post = canPost(r) && !m.deleted_at;
+  const mineRx = new Set((C.rx[id] || []).filter((x) => x.p === C.me.id).map((x) => x.e));
+  const opt = (k, label, icon, cls = "") => `<button type="button" class="jc-mo${cls}" data-jc="${k}" data-id="${id}" role="menuitem">${esc(label)}${svg(icon, 20, 2)}</button>`;
+  const items = (post ? opt("reply", "Reply", "reply") : "") +
+    (m.body ? opt("copy", "Copy", "copy") : "") +
+    (b.dataset.del ? opt("delete", "Delete", "trash", " danger") : "");
+  const reacts = post ? `<div class="jc-mr">${EMO.map(([k, e]) =>
+    `<button type="button" class="jc-me" data-jc="react" data-id="${id}" data-e="${k}" aria-label="${e}" aria-pressed="${mineRx.has(k)}">${e}</button>`).join("")}</div>` : "";
+  if (!items && !reacts) return;
+  if (navigator.vibrate) { try { navigator.vibrate(10); } catch (e) {} }
+  const el = menuEl();
+  el.dataset.id = id;
+  el.innerHTML = `<div class="jc-mscrim" data-jc="menuclose"></div><div class="jc-mp" role="menu">${reacts}${items ? `<div class="jc-mlist">${items}</div>` : ""}</div>`;
+  const panel = $(".jc-mp", el), rect = b.getBoundingClientRect();
+  const vw = window.innerWidth, vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  const pw = panel.offsetWidth, ph = panel.offsetHeight, pad = 10;
+  let top = rect.bottom + 8;
+  if (top + ph > vh - pad) top = rect.top - ph - 8;
+  top = Math.max(pad, Math.min(top, vh - ph - pad));
+  let left = b.classList.contains("me") ? rect.right - pw : rect.left;
+  left = Math.max(pad, Math.min(left, vw - pw - pad));
+  panel.style.top = top + "px"; panel.style.left = left + "px";
+  const f = $("button", panel); if (f) f.focus({ preventScroll: true });
+}
+async function toggleReact(id, e) {
+  closeMenu();
+  const list = C.rx[id] || [], had = list.some((x) => x.p === C.me.id && x.e === e);
+  C.rx[id] = had ? list.filter((x) => !(x.p === C.me.id && x.e === e)) : list.concat({ p: C.me.id, e });
+  paintRx(id);
+  try { if (had) await J.unreact(id, e); else await J.react(id, e); }
+  catch (x) {
+    const now = C.rx[id] || [];
+    C.rx[id] = had ? now.concat({ p: C.me.id, e }) : now.filter((y) => !(y.p === C.me.id && y.e === e));
+    paintRx(id); alert(x.message);
+  }
+}
+async function copyText(id) {
+  closeMenu();
+  const m = C.msgs.find((x) => x.id === id);
+  if (!m || !m.body) return;
+  try { await navigator.clipboard.writeText(m.body); return; } catch (e) { /* older phones: fall back */ }
+  const ta = document.createElement("textarea");
+  ta.value = m.body; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand("copy"); } catch (e) {}
+  ta.remove();
+}
+function startReply(id) {
+  closeMenu();
+  const m = C.msgs.find((x) => x.id === id);
+  if (!m) return;
+  C.reply = m; paintReply();
+  const input = $("#jc-text"); if (input) input.focus();
+}
+function paintReply() {
+  const el = $("#jc-reply");
+  if (!el) return;
+  const m = C.reply;
+  if (!m) { el.hidden = true; el.innerHTML = ""; return; }
+  el.hidden = false;
+  el.innerHTML = `<div class="jc-q"><b>${esc(nameOf(m.sender_id))}</b><span>${snippet(m)}</span></div>` +
+    `<button type="button" class="jc-x" data-jc="unreply" aria-label="Cancel reply">${svg("close", 20)}</button>`;
+}
+let askResolve = null;
+function askDelete() {
+  return new Promise((resolve) => {
+    closeMenu();
+    const el = menuEl();
+    el.dataset.id = "";
+    el.innerHTML = `<div class="jc-mscrim" data-jc="askno"></div><div class="jc-ask" role="alertdialog" aria-modal="true" aria-labelledby="jc-askt">` +
+      `<p id="jc-askt">Delete this message?</p><div class="jc-askb">` +
+      `<button type="button" class="jc-btn ghost" data-jc="askno">Cancel</button>` +
+      `<button type="button" class="jc-btn danger" data-jc="askyes">Delete</button></div></div>`;
+    askResolve = resolve;
+    $("[data-jc=askno].jc-btn", el).focus();
+  });
+}
+function answerAsk(yes) {
+  const done = askResolve; askResolve = null;
+  const el = $("#jc-menu"); if (el) el.remove();
+  if (done) done(yes);
+}
+
 document.addEventListener("scroll", (e) => {
   if (e.target && e.target.id === "jc-msgs" && e.target.scrollTop < 80) loadOlder();
 }, true);
@@ -716,7 +917,7 @@ window.JagChat = {
     const id = name && name.indexOf("chat-") === 0 ? name.slice(5) : null;
     if (id) await openRoom(id); else closeRoom();
   },
-  hide() { closeSheet(); closeRoom(); },
+  hide() { closeSheet(); closeMenu(); closeRoom(); },
 };
 
 start();
