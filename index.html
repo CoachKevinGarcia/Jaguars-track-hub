@@ -12,11 +12,11 @@
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-11-30.5";
+window.JAG_BUILD = "2026-11-30.6";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
-  function typing() { var t = document.getElementById("jc-text"); return !!(t && t.value); }
+  function typing() { var t = document.getElementById("jc-text"), p = document.getElementById("pp-text"); return !!((t && t.value) || (p && p.value)); }
   function check() {
     if (busy || Date.now() - last < 60000) return;
     last = Date.now();
@@ -159,6 +159,7 @@ window.JAG_BUILD = "2026-11-30.5";
 #hub .form .checks{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:15px;color:var(--ink)}
 #hub .form .checks label{display:flex;align-items:center;gap:6px;font-size:15px;color:var(--ink)}
 #hub input[type=text],#hub input[type=date],#hub input[type=search],#hub select{font:inherit;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px;width:100%;min-width:0}
+#hub textarea{font:inherit;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px;width:100%;min-width:0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;resize:vertical}
 #hub input[type=checkbox]{width:18px;height:18px;accent-color:var(--b1)}
 #hub .btn{font-family:var(--display);font-weight:700;font-size:16px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;border:0;border-radius:12px;padding:11px 16px;background:var(--navy);color:var(--on-navy)}
 #hub .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
@@ -748,6 +749,18 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom, 0px))}
 
 <section class="view" id="v-coach" hidden>
   <div id="co-body" class="pane"></div>
+</section>
+
+<section class="view" id="v-postplan" hidden>
+  <a class="back" href="#coach">&lsaquo; Coach</a>
+  <header class="top"><h1>Post plan</h1><span></span></header>
+  <section class="card">
+    <div class="form" style="margin-top:0">
+      <textarea id="pp-text" rows="10" aria-label="Plan" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+      <button class="btn" type="button" id="pp-post">Post</button>
+      <div class="msg" id="pp-msg"></div>
+    </div>
+  </section>
 </section>
 
 <section class="view" id="v-groups" hidden>
@@ -1642,10 +1655,32 @@ function renderCoach(){
   h += '<section class="card"><h3>Approvals' + (pend.length ? " · " + pend.length : "") + '</h3>' + (pend.map(s => { const a = getA(s.a), b = best(a, s.ev), v = parseMark(s.ev, s.m), pr = b && (FIELD.has(s.ev) ? v > b.v : v < b.v);
     return '<div class="pend" data-id="' + esc(s.id) + '"><div class="li" style="padding:0;border:0;min-height:0"><span><b>' + esc(a.n) + '</b></span><span class="r">' + (s.d ? fmtD(parseD(s.d)) : "") + '</span></div><div>' + esc(evN(s.ev, a.s) || s.ev) + ' <b class="num">' + esc(s.m) + '</b>' + met(s.ev, s.m) + (pr ? ' <span class="chip">Would be a PR</span>' : '') + '<small style="display:block;color:var(--muted);font-size:13.5px">Best on record: ' + (b ? esc(b.d) : "none") + (s.note ? " · Note: " + esc(s.note) : "") + '</small></div>' +
       '<input type="text" class="fix" id="fix-' + esc(s.id) + '" value="' + esc(s.m) + '" aria-label="Corrected mark" hidden><div class="acts"><button class="btn ok small" type="button" data-act="approve">Approve</button><button class="btn ghost small" type="button" data-act="fix">Fix</button><button class="btn ghost small" type="button" data-act="dismiss">Dismiss</button></div></div>'; }).join("") || '<div class="status">Nothing waiting. Times an athlete submits show up here.</div>') + '</section>';
-  h += '<h4>Coach tools</h4><div class="tiles">' + [["roll", "Roll call", "Take roll, import, print"], ["results", "Results", "Log marks and test days"], ["athletes", "Athletes", "Roster and athlete pages"], ["groups", "Groups + paces", "Sprint groups, distance paces"]].map(t => '<a class="tile" href="#' + t[0] + '"><b>' + t[1] + '</b><span>' + t[2] + '</span></a>').join("") + '</div>';
+  h += '<h4>Coach tools</h4><div class="tiles">' + [["roll", "Roll call", "Take roll, import, print"], ["results", "Results", "Log marks and test days"], ["athletes", "Athletes", "Roster and athlete pages"], ["groups", "Groups + paces", "Sprint groups, distance paces"], ["postplan", "Post plan", ""]].map(t => '<a class="tile" href="#' + t[0] + '"><b>' + t[1] + '</b><span>' + t[2] + '</span></a>').join("") + '</div>';
   h += '<section class="card"><h3>See it as an athlete</h3><p class="lede">Opens the app the way one athlete would see it. Anything you answer or submit there is saved under their name.</p><div class="form"><label>Athlete<select id="va-sel"><option value="">Choose an athlete</option>' + actives().map(a => '<option value="' + esc(a.id) + '">' + esc(a.n) + '</option>').join("") + '</select></label><button class="btn ghost" type="button" data-vaon="1">View as this athlete</button></div></section>';
   el.innerHTML = h; if (window.JAG && JAG.fillPending) JAG.fillPending(el); if (window.JAG && JAG.fillCoaches) JAG.fillCoaches(el);
 }
+
+/* ---------------- post plan (coach) ---------------- */
+function readPlan(txt){
+  txt = String(txt || "").trim(); let id = null, d = null;
+  const sq = txt.match(/'plans'\s*,\s*'([^']+)'\s*,\s*\$plan\$([\s\S]*?)\$plan\$/);
+  try { if (sq) { id = sq[1]; d = JSON.parse(sq[2]); } else { d = JSON.parse(txt); id = d && d.plan; } } catch (e) { return null; }
+  if (!d || typeof d !== "object" || !/^(sprint|distance|jumps|hurdles|throws|relays)-\d{4}-\d\d-\d\d$/.test(String(id || ""))) return null;
+  const mon = parseD(id.slice(-10)); if (isNaN(mon) || mon.getDay() !== 1 || iso(mon) !== id.slice(-10)) return null;
+  const rows = d.rows; if (!Array.isArray(rows) || !rows.length || !rows.every(r => r && typeof r === "object" && DOW.indexOf(r.days) >= 0 && typeof r.k === "string")) return null;
+  const out = Object.assign({}, d); delete out.plan; return {id, mon, data: out};
+}
+document.addEventListener("click", async e => {
+  if (!e.target.closest || !e.target.closest("#pp-post")) return;
+  const m = $("#pp-msg"), b = $("#pp-post"), p = readPlan($("#pp-text").value); m.className = "msg";
+  if (!p) { m.textContent = "That paste isn't a plan."; return; }
+  if (!DB || ATHU()) { m.textContent = "Couldn't post that."; return; }
+  b.disabled = true; m.textContent = "";
+  try { await DB.doc("plans/" + p.id).set(p.data); const g = GROUPS.find(x => x[0] === p.id.split("-")[0]), end = new Date(p.mon); end.setDate(end.getDate() + 5);
+    m.className = "msg ok"; m.textContent = "Posted: " + g[1] + ", " + fmtD(p.mon) + " to " + fmtD(end); $("#pp-text").value = ""; }
+  catch (x) { m.textContent = "Couldn't post that."; }
+  b.disabled = false;
+});
 
 /* ---------------- shell: bottom bar + router ---------------- */
 const IC = {today: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>', ranks: '<path d="M5 21V10M12 21V4M19 21v-7"/>', sched: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>', me: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>', coach: '<path d="M4 12l5 5L20 6"/>', chat: '<path d="M4 5h16v11H9l-5 4z"/>'};
@@ -1654,7 +1689,7 @@ let curView = "today", curSec = "today";
 function renderNav(){ const last = viewAs ? "me" : "coach", np = S.subs.filter(s => s.status !== "dismissed").length;
   const cu = window.JagChat ? JagChat.unread() : 0; $("#nav").innerHTML = ["today", "sched", "ranks", last, "chat"].map(k => '<a href="#' + k + '"' + (k === curSec || (curSec === "coach" && k === "me") || (curSec === "me" && k === "coach") ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[k] + '</svg><span>' + LABEL[k] + '</span>' + (k === "coach" && np ? '<span class="badge">' + np + '</span>' : '') + (k === "chat" && cu ? '<span class="badge">' + (cu > 99 ? "99+" : cu) + '</span>' : '') + '</a>').join(""); }
 window.JAGHUB = { renderNav: () => renderNav() };
-const TOPV = ["today", "sched", "ranks", "coach", "me"], SUBV = ["athletes", "results", "groups", "history"], EMB = ["roll"];
+const TOPV = ["today", "sched", "ranks", "coach", "me"], SUBV = ["athletes", "results", "groups", "history", "postplan"], EMB = ["roll"];
 function fitDay(){ fitObs.disconnect();
   $$(".card.rsv.practice .rs-head.daycard > b").forEach(b => { const dy = b.querySelector(".dyf"); if (!dy) return;
     dy.textContent = dy.dataset.f; b.style.fontSize = ""; b.style.display = "block"; b.style.whiteSpace = "nowrap";
@@ -1672,7 +1707,7 @@ window.addEventListener("resize", fitSoon);
 try { document.fonts.ready.then(fitSoon); document.fonts.addEventListener("loadingdone", fitSoon); } catch (e) {}
 function renderCur(){ if (curView === "today" || curView === "history") renderToday(); else if (curView === "sched") renderSchedule(); else if (curView === "ranks") renderRanks(); else if (curView === "coach") renderCoach(); else if (curView === "me") renderMe(); else if (curView === "event") renderEvent(); else if (curView === "mate") renderMate(); }
 function show(name){
-  name = name || "today"; if (ATHU()) { landAthlete(); if (name === "coach" || name === "athletes" || name === "results" || name === "groups" || name.indexOf("ath-") === 0 || EMB.some(e => name === e || name.indexOf(e + "-") === 0)) name = "me"; }
+  name = name || "today"; if (ATHU()) { landAthlete(); if (name === "coach" || name === "athletes" || name === "results" || name === "groups" || name === "postplan" || name.indexOf("ath-") === 0 || EMB.some(e => name === e || name.indexOf(e + "-") === 0)) name = "me"; }
   if (name !== "chat" && name.indexOf("chat-") !== 0 && window.JagChat) JagChat.hide();
   rsEdit = rsChange = clrAsk = null; subFlash = ""; const prevView = curView; if (curView === "ranks" && name.indexOf("tm-") === 0) rkY = window.scrollY;
   const emb = EMB.find(e => name === e || name.indexOf(e + "-") === 0), embEl = emb && document.getElementById("v-" + emb);
