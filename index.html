@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-11-30.1";
+window.JAG_BUILD = "2026-11-30.2";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1556,7 +1556,7 @@ function renderToday(){
 }
 
 /* ---------------- rankings ---------------- */
-const RK = ["PRs", "Recent", "Improved", "Points", "Records"]; const recKey = t => { t = String(t); const m = t.match(/^(100|200|400|800|1600|3200) Meters$/); if (m) return m[1]; if (/Hurdles/.test(t)) return /^300/.test(t) ? "300H" : "HH"; if (/^Shot Put (12lb|4kg)/.test(t)) return "SP"; return ({"Discus": "DT", "High Jump": "HJ", "Long Jump": "LJ", "Triple Jump": "TJ"})[t] || null; };
+const RK = ["PRs", "Recent", "Improved", "Points", "Records", "CIF & League"]; const recKey = t => { t = String(t); const m = t.match(/^(100|200|400|800|1600|3200) Meters$/); if (m) return m[1]; if (/Hurdles/.test(t)) return /^300/.test(t) ? "300H" : "HH"; if (/^Shot Put (12lb|4kg)/.test(t)) return "SP"; return ({"Discus": "DT", "High Jump": "HJ", "Long Jump": "LJ", "Triple Jump": "TJ"})[t] || null; };
 let rkSeason = null, recSel = null, recEv = 0, recTm = "A", rkTab = 0, rkEv = "100", rkSex = "W", rkSquad = "Girls Varsity";
 const evN = (e, sx) => e === "HH" ? (sx === "W" ? "100 hurdles" : sx === "M" ? "110 hurdles" : EVNAME.HH) : EVNAME[e];
 const rankOf = (a, e) => { const b = best(a, e); if (!b) return ""; const hi = FIELD.has(e); return 1 + actives(x => x.s === a.s && x.id !== a.id).filter(x => { const o = best(x, e); return o && (hi ? o.v > b.v : o.v < b.v); }).length; };
@@ -1582,6 +1582,11 @@ function renderRanks(){
     const R = S.recs[rkSex === "W" ? "girls" : "boys"], evs = (R && R.events) || []; recEv = recSel ? evs.findIndex(e => e.t === recSel.t) : -1; if (recEv < 0) { const k = recSel ? recSel.k : rkEv; recEv = k ? evs.findIndex(e => recKey(e.t) === k) : -1; } if (recEv < 0) recEv = 0; const E = evs[recEv], names = new Set(actives().map(x => x.n.toLowerCase())), fld = E && /Jump|Vault|Shot|Discus/.test(E.t), allR = E ? (E.a || E.rows) : [], L = !E ? [] : fld || recTm === "F" ? E.rows : recTm === "H" ? allR.filter(r => /[ch]$/.test(r.m)) : allR, tmSeg = fld ? "" : '<nav class="seg" style="margin-top:10px">' + [["A", "All"], ["F", "FAT only"], ["H", "HT only"]].map(x => '<a href="#" data-rtm="' + x[0] + '"' + (recTm === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>').join("") + '</nav>';
     h = sexSeg + (E ? '<section class="card"><div class="form" style="margin-top:0"><label>Event<select id="rec-ev">' + evs.map((e, i) => '<option value="' + i + '"' + (i === recEv ? " selected" : "") + '>' + esc(e.t) + '</option>').join("") + '</select></label></div>' + tmSeg + '<div style="margin-top:10px">' + (L.length ? "" : '<div class="status">No marks</div>') + L.map((r, i) => '<div class="rank' + (a && r.n === a.n ? " me" : "") + '"' + tmGo(byName(r.n)) + '><span class="n">' + (i + 1) + '</span><span>' + esc(r.n) + '<small>' + esc(r.y) + (r.mt ? " · " + esc(r.mt) : "") + '</small></span><span class="m">' + esc(r.m) + (r.w ? ' <small style="display:inline;font-weight:400">' + esc(r.w) + '</small>' : "") + (/Jump|Vault|Shot|Discus/.test(E.t) ? met("LJ", r.m) : "") + '</span></div>').join("") + '</div></section>' : '<div class="status">School records aren\'t loaded yet.</div>');
     el.innerHTML = h; $("#rk-sub").textContent = R && R.asof ? "As of " + fmtD(parseD(R.asof)) : ""; return;
+  }
+  if (rkTab === 5) {
+    const H = S.recs.honors, L = ((H && H.rows) || []).filter(r => r.s === rkSex), ord = p => !p ? "" : p + ((p % 100 - p % 10 !== 10 && ["th", "st", "nd", "rd"][p % 10]) || "th");
+    h = sexSeg + (H ? '<section class="card">' + (L.length ? '<div class="scroll" style="margin-top:0"><table class="wide fit"><thead><tr><th>Year</th><th>Athlete</th><th>Event</th><th>League</th><th>CIF</th><th>Finals</th><th>Masters</th><th>State</th></tr></thead><tbody>' + L.map(r => '<tr' + tmGo(byName(r.n)) + '><td class="num">' + esc(r.y) + '</td><td>' + esc(r.n) + (r.r ? '<span class="met">' + esc(r.r) + '</span>' : "") + '</td><td>' + esc(r.e) + '</td><td>' + (r.lg ? '<span class="chip" style="margin:0">Champ</span>' : "") + '</td><td>' + (r.cif ? '<span class="chip" style="margin:0">CIF</span>' : "") + '</td><td class="num">' + ord(r.f) + '</td><td class="num">' + ord(r.ms) + '</td><td class="num">' + ord(r.st) + '</td></tr>').join("") + '</tbody></table></div>' : '<div class="status">No marks</div>') + '</section>' : '<div class="status">This list isn\'t loaded yet.</div>');
+    el.innerHTML = h; $("#rk-sub").textContent = H && H.asof ? "As of " + fmtD(parseD(H.asof)) : ""; return;
   }
   if (rkTab === 0) {
     const list = actives(x => x.s === rkSex).map(x => ({x, b: best(x, rkEv)})).filter(r => r.b).sort((p, q) => FIELD.has(rkEv) ? q.b.v - p.b.v : p.b.v - q.b.v);
