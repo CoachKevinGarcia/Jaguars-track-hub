@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-11-29.3";
+window.JAG_BUILD = "2026-11-29.4";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1365,7 +1365,7 @@ const acctBar = () => window.JAG && JAG.me ? '<div class="mockbar">Signed in as 
 let landed = false;
 function landAthlete(){ const id = ATHU(); if (!id) return; viewAs = id; const a = getA(id); if (a && !landed) { landed = true; tdGroup = landGroup(a); rkSex = a.s; } }
 const me = () => viewAs ? getA(viewAs) : null;
-const mondayOf = d => { const m = new Date(d); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m; };
+const mondayOf = d => { const m = new Date(d); m.setDate(m.getDate() - m.getDay() + 1); return m; };
 const RKEV = ["100", "200", "400", "800", "1600", "3200", "HH", "300H", "LJ", "TJ", "HJ", "SP", "DT"];
 function bestLog(a, ev){ let out = null; const hi = FIELD.has(ev); for (const r of S.res) if (r.a === a.id && r.ev === ev) { const v = parseMark(ev, r.m); if (v > 0 && (!out || (hi ? v > out.v : v < out.v))) out = {v, d: String(r.m)}; } return out; }
 function improve(a, ev){ const base = parseMark(ev, (a.pr || {})[ev]), sb = bestLog(a, ev); if (!base || !sb) return null; return {p: FIELD.has(ev) ? (sb.v - base) / base : (base - sb.v) / base, sb, base: a.pr[ev]}; }
@@ -1490,7 +1490,7 @@ function renderEvent(){
 
 /* ---------------- weekly plan: last week, this week, next week ---------------- */
 const SPECIAL = [["2026-11-26", "Thanksgiving"], ["2026-12-21", "Winter break"], ["2026-12-28", "Winter break"], ["2027-01-04", "Winter break"], ["2027-01-18", "No school Mon"], ["2027-02-08", "No school Mon"], ["2027-02-15", "No school Mon"]];
-function weekTags(m){ const end = new Date(m); end.setDate(end.getDate() + 6); const out = [], inWk = s => { const d = parseD(s); return d >= m && d <= end; };
+function weekTags(m){ const sun = new Date(m), end = new Date(m); sun.setDate(sun.getDate() - 1); end.setDate(end.getDate() + 5); const out = [], inWk = s => { const d = parseD(s); return d >= sun && d <= end; };
   const md = s => { const d = parseD(s); return (d.getMonth() + 1) + "/" + d.getDate(); };
   SPECIAL.forEach(s => { if (inWk(s[0])) out.push(s[1] === "Winter break" ? "Winter break 12/21-1/9" : s[1] + " " + md(s[0])); });
   MEETS.forEach(x => { if (inWk(x[0])) out.push(x[1] + (x[3] === "key" ? "" : " " + DOW[parseD(x[0]).getDay()]) + " " + md(x[0])); });
@@ -1538,12 +1538,12 @@ function renderToday(){
   const relToday = tdGroup !== "relays" && a && inGrp("relays")(a) && onDay(posted("relays", mon), TODAY).some(s => !/^no practice$/i.test(s.k));
   let h = '<section class="card tdc' + (hwToday ? " hwh" : "") + '">' + top + (relToday ? '<div class="tdrows" style="padding-top:10px"><a href="#" data-g="relays" class="chip rt">Relays today &rsaquo;</a></div>' : '') + (under ? '<div class="tdrows">' + under + '</div>' : '') + '</section>' + (nm && tdGroup !== "relays" ? '<h4>Upcoming meet</h4>' + rsvpCard(nm, tdGroup) : '') + '<details class="card fold"><summary>Warm-up</summary>' + $("#warmup-tpl").innerHTML + '</details>';
   const weekRows = (rows, m) => { const D6 = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]; if (!rows.every(r => DOW.indexOf(r.days) >= 0)) return rowsHTML(rows);
-    const dateOf = d => { const x = new Date(m); x.setDate(x.getDate() + (DOW.indexOf(d) + 6) % 7); return x; };
-    return D6.concat(rows.some(r => r.days === "Sun") ? ["Sun"] : []).map(d => { const rs = rows.filter(r => r.days === d), dt = dateOf(d), tg = dayTags(dt); let h;
+    const dateOf = d => { const x = new Date(m); x.setDate(x.getDate() + DOW.indexOf(d) - 1); return x; };
+    return (rows.some(r => r.days === "Sun") ? ["Sun"] : []).concat(D6).map(d => { const rs = rows.filter(r => r.days === d), dt = dateOf(d), tg = dayTags(dt); let h;
       if (rs.length) h = rowsHTML(rs, dateOf);
       else h = '<div class="row dayhd"><span class="dy">' + d + '<small class="dt">' + (dt.getMonth() + 1) + "/" + dt.getDate() + '</small></span><span class="nm"><span class="chip" style="margin:0">Not posted</span></span><span></span></div>' + (tg.length ? '<div class="row sameday"><div class="k"></div><div class="v">' + tg.map(t => '<span class="chip flag rowflag">' + esc(t.t) + '</span>').join("") + '</div></div>' : '');
       return iso(dt) === iso(TODAY) ? '<div class="daytoday">' + h + '</div>' : h; }).join(""); };
-  const weekBox = (m, wk, lab, open) => { const end = new Date(m); end.setDate(end.getDate() + 6); const tg = weekTags(m), nt = wk && wk.note;
+  const weekBox = (m, wk, lab, open) => { const end = new Date(m); end.setDate(end.getDate() + 5); const tg = weekTags(m), nt = wk && wk.note;
     let mi = ""; if (tdGroup === "distance" && wk) { let lo = 0, hi = 0, op = 0, any = false; wk.rows.forEach(r => { if (!Array.isArray(r.mi)) return; any = true; if (r.opt) op += r.mi[1]; else { lo += r.mi[0]; hi += r.mi[1]; } }); const R = Math.round; if (any) mi = '<small class="wkmi">' + (R(lo) === R(hi) ? R(hi) : R(lo) + "-" + R(hi)) + " miles" + (op ? ' <span>+' + R(op) + ' optional</span>' : '') + '</small>'; }
     return '<details class="card fold wkfold"' + (open ? " open" : "") + '><summary><span>' + lab + '<small>' + fmtD(m) + " to " + fmtD(end) + '</small>' + mi + (tg.length || nt ? '<span class="wktags">' + tg.map(x => '<span class="chip flag">' + esc(x) + '</span>').join("") + (nt ? '<span class="chip flag">Coach note</span>' : '') + '</span>' : '') + '</span>' + (wk ? '' : '<span class="chip">Not posted</span>') + '</summary>' +
       (nt ? '<div class="note" style="margin:0 0 10px"><b>Coach note:</b> ' + esc(nt) + '</div>' : '') +
@@ -2649,7 +2649,7 @@ function seasonXlsx(){
 }
 
 /* ---------- weekly summary ---------- */
-function weekBounds(iso){const d=parseIso(iso);const mon=new Date(d);mon.setDate(d.getDate()-((d.getDay()+6)%7));const sun=new Date(mon);sun.setDate(mon.getDate()+6);return [isoOf(mon),isoOf(sun)];}
+function weekBounds(iso){const d=parseIso(iso);const sun=new Date(d);sun.setDate(d.getDate()-d.getDay());const sat=new Date(sun);sat.setDate(sun.getDate()+6);return [isoOf(sun),isoOf(sat)];}
 function weekData(start,end){
   const days=Object.keys(state.allDays).filter(d=>d>=start&&d<=end&&Object.keys(marksOn(d)).length).sort();
   const people=state.athletes.filter(a=>isActive(a)&&genderOk(a));

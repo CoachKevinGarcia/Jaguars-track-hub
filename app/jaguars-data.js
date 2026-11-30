@@ -26,11 +26,10 @@ export function todayLA() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date());
 }
 
-/** Monday of the week holding a YYYY-MM-DD date */
+/** Monday of the week holding a YYYY-MM-DD date (weeks run Sunday to Saturday) */
 export function mondayOf(isoDate) {
   const d = new Date(isoDate + "T12:00:00Z");
-  const dow = (d.getUTCDay() + 6) % 7; // Mon = 0
-  d.setUTCDate(d.getUTCDate() - dow);
+  d.setUTCDate(d.getUTCDate() - d.getUTCDay() + 1); // Sunday goes with the Monday after it
   return d.toISOString().slice(0, 10);
 }
 
