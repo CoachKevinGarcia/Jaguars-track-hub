@@ -26,6 +26,7 @@ const ICON = {
   belloff: '<path d="M6 16V11a6 6 0 0 1 9.2-5.1M18 11v5l1.5 2H8"/><path d="M10 20.5a2 2 0 0 0 4 0"/><path d="M4 4l16 16"/>',
   video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',
   reply: '<path d="M10 8L5 12l5 4"/><path d="M5 12h9a5 5 0 0 1 5 5v1"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
 };
 // Reactions (long-press a message)
@@ -57,8 +58,9 @@ const C = {
   rx: {},              // message id -> [{ p: profile id, e: reaction }]
   refs: {},            // message id -> quoted message not in this page (false = can't be seen)
   reply: null,         // message being answered by the next send
+  seen: {},            // message id -> how many have seen it (coaches only)
 };
-let started = null, listTimer = 0, readTimer = 0, channel = null;
+let started = null, listTimer = 0, readTimer = 0, channel = null, seenTimer = 0, seenTick = 0;
 
 const isCoach = () => C.me?.role === "coach";
 const unreadTotal = () => C.list.reduce((n, r) => n + (r.unread || 0), 0);
@@ -176,7 +178,7 @@ function listen() {
     .on("postgres_changes", { event: "*", schema: "public", table: "announcements" }, async () => { await loadAnn(); paintList(); })
     .subscribe();
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") { refreshSoon(0); if (C.room) markReadSoon(); }
+    if (document.visibilityState === "visible") { refreshSoon(0); if (C.room) { markReadSoon(); seenSoon(); } }
   });
 }
 
@@ -273,7 +275,7 @@ const canPost = (r) => r && (r.kind === "team" || r.is_member);
 
 async function openRoom(id) {
   const el = roomEl();
-  if (C.room !== id) { C.room = id; C.msgs = []; C.more = false; C.photo = null; V.drop(C.video); C.video = null; C.rx = {}; C.reply = null; closeMenu(); }
+  if (C.room !== id) { C.room = id; C.msgs = []; C.more = false; C.photo = null; V.drop(C.video); C.video = null; C.rx = {}; C.reply = null; C.seen = {}; closeMenu(); }
   el.hidden = false;
   document.documentElement.classList.add("jc-open");
   if (window.visualViewport) { el.style.height = window.visualViewport.height + "px"; }
@@ -288,12 +290,16 @@ async function openRoom(id) {
     paintMsgs(true);
     markReadSoon(0);
     loadRx(got.map((m) => m.id));
+    loadSeen(got.map((m) => m.id));
+    clearInterval(seenTick);
+    if (isCoach()) seenTick = setInterval(() => { if (document.visibilityState === "visible") seenSoon(0); }, 20000);
   } catch (e) {
     const box = $("#jc-msgs"); if (box) box.innerHTML = `<p class="jc-err">${esc(e.message)}</p>`;
   }
 }
 function closeRoom() {
-  C.room = null; C.msgs = []; C.photo = null; V.drop(C.video); C.video = null; C.rx = {}; C.reply = null; closeMenu();
+  C.room = null; C.msgs = []; C.photo = null; V.drop(C.video); C.video = null; C.rx = {}; C.reply = null; C.seen = {}; closeMenu();
+  clearInterval(seenTick); clearTimeout(seenTimer);
   const el = $("#jc-room");
   if (el) { el.hidden = true; el.innerHTML = ""; el.style.transform = ""; }
   document.documentElement.classList.remove("jc-open");
@@ -328,7 +334,7 @@ function bubble(m, r) {
   return `<div class="jc-b${mine ? " me" : ""}${m.deleted_at ? " gone" : ""}" data-id="${m.id}"${canDel ? ' data-del="1"' : ""}>` +
     (showName ? `<div class="jc-who">${esc(nameOf(m.sender_id))}</div>` : "") + quote +
     photo + (m.body ? `<div class="jc-txt">${esc(m.body)}</div>` : "") +
-    `<div class="jc-at">${m.deleted_at ? `<span class="jc-del" role="img" aria-label="Deleted">${svg("trash", 13, 2)}</span>` : ""}${esc(fmtTime(t))}</div></div>` +
+    `<div class="jc-at">${m.deleted_at ? `<span class="jc-del" role="img" aria-label="Deleted">${svg("trash", 13, 2)}</span>` : ""}${seenHtml(m)}${esc(fmtTime(t))}</div></div>` +
     rxHtml(m);
 }
 // What a quoted message looks like (inside a reply, and above the box while you write one)
@@ -365,6 +371,40 @@ function rxHtml(m) {
     return `<button type="button" class="jc-rc${me ? " on" : ""}" data-jc="who" data-id="${m.id}" data-e="${k}" aria-label="${e} ${who.length}">${e}<span>${who.length}</span></button>`;
   }).join("");
   return `<div class="jc-rx${mine ? " me" : ""}" data-for="${m.id}">${chips}</div>`;
+}
+// Viewed count next to the time (coaches only)
+function seenInner(m) {
+  const n = C.seen[m.id];
+  return n == null || m.deleted_at ? "" : `${svg("eye", 14, 2)}${n}`;
+}
+function seenHtml(m) {
+  if (!isCoach()) return "";
+  const n = C.seen[m.id];
+  return `<span class="jc-seen" data-seen="${m.id}" role="img"${n == null ? "" : ` aria-label="Viewed ${n}"`}>${seenInner(m)}</span>`;
+}
+function paintSeen(id) {
+  const el = $(`#jc-msgs .jc-seen[data-seen="${id}"]`), m = C.msgs.find((x) => x.id === id);
+  if (!el || !m) return;
+  el.innerHTML = seenInner(m);
+  if (C.seen[id] != null) el.setAttribute("aria-label", `Viewed ${C.seen[id]}`);
+}
+async function loadSeen(ids) {
+  if (!isCoach() || !ids.length) return;
+  const room = C.room;
+  for (let i = 0; i < ids.length; i += 200) {
+    const part = ids.slice(i, i + 200);
+    try {
+      const { data, error } = await sb.rpc("message_view_counts", { ids: part });
+      if (error) throw error;
+      if (C.room !== room) return;
+      for (const r of data || []) { C.seen[r.message_id] = r.viewers; paintSeen(r.message_id); }
+    } catch (e) { /* no counts this time */ }
+  }
+}
+function seenSoon(ms = 800) {
+  if (!isCoach()) return;
+  clearTimeout(seenTimer);
+  seenTimer = setTimeout(() => { if (C.room) loadSeen(C.msgs.filter((m) => !m.deleted_at).map((m) => m.id)); }, ms);
 }
 function paintRx(id) {
   const el = $(`#jc-msgs .jc-rx[data-for="${id}"]`), m = C.msgs.find((x) => x.id === id);
@@ -451,6 +491,7 @@ async function loadOlder() {
     paintMsgs(false);
     box.scrollTop = box.scrollHeight - h0;
     loadRx(got.map((m) => m.id));
+    loadSeen(got.map((m) => m.id));
   } catch (e) { /* try again on the next scroll */ }
   finally { C.loadingOlder = false; }
 }
@@ -461,6 +502,7 @@ function markReadSoon(ms = 600) {
     try { await sb.rpc("mark_room_read", { r: C.room }); } catch (e) {}
     const r = curRoom(); if (r) r.unread = 0;
     nav();
+    seenSoon();
   }, ms);
 }
 
@@ -643,6 +685,28 @@ function whoReacted(id, e) {
   sheet(sheetHead(EMOJI[e] || "") +
     `<div class="jc-list jc-scroll">${ids.map((p) => `<div class="jc-row jc-pr"><span class="jc-av dm" aria-hidden="true">${esc(initials(short(personName(p)))[0])}</span><span class="jc-mid"><span class="jc-name">${esc(personName(p))}</span></span></div>`).join("")}</div>`);
 }
+async function whoViewed(id) {
+  closeMenu();
+  const room = C.room;
+  sheet(sheetHead("Viewed") + `<div id="jc-vbody"><p class="jc-wait" role="status" aria-label="Loading"></p></div>`);
+  let rows;
+  try {
+    const { data, error } = await sb.rpc("message_viewers", { msg: id });
+    if (error) throw error;
+    rows = data || [];
+  } catch (e) {
+    const b = $("#jc-vbody"); if (b) b.innerHTML = `<p class="jc-err">${esc(e.message)}</p>`;
+    return;
+  }
+  if (C.room === room) { C.seen[id] = rows.length; paintSeen(id); }
+  const ids = rows.map((r) => r.profile_id).sort((a, b) => {
+    const ca = C.people[a]?.role === "coach", cb = C.people[b]?.role === "coach";
+    return ca === cb ? personName(a).localeCompare(personName(b)) : ca ? -1 : 1;
+  });
+  const h = $("#jc-sheet .jc-sh h2"); if (h) h.textContent = `Viewed (${ids.length})`;
+  const b = $("#jc-vbody");
+  if (b) b.outerHTML = `<div class="jc-list jc-scroll">${ids.map((p) => `<div class="jc-row jc-pr"><span class="jc-av dm" aria-hidden="true">${esc(initials(short(personName(p)))[0])}</span><span class="jc-mid"><span class="jc-name">${esc(personName(p))}</span>${C.people[p] && C.people[p].role !== "coach" && groupsOf(p) ? `<span class="jc-prev">${esc(groupsOf(p))}</span>` : ""}</span></div>`).join("")}</div>`;
+}
 function viewPhoto(path) {
   const url = C.urls[path]; if (!url) return;
   const el = sheet(`<button type="button" class="jc-x jc-vx" data-jc="close" aria-label="Close">${svg("close", 26)}</button><img class="jc-full" src="${esc(url)}" alt="">`);
@@ -679,6 +743,7 @@ document.addEventListener("click", async (e) => {
   if (k === "askyes") { answerAsk(true); return; }
   if (k === "askno") { answerAsk(false); return; }
   if (k === "who") { whoReacted(+t.dataset.id, t.dataset.e); return; }
+  if (k === "viewed") { whoViewed(+t.dataset.id); return; }
   if (k === "new") { newMenu(); return; }
   if (k === "notify") { notifySheet(); return; }
   if (k === "mute") {
@@ -839,6 +904,7 @@ function openMenu(b) {
   const opt = (k, label, icon, cls = "") => `<button type="button" class="jc-mo${cls}" data-jc="${k}" data-id="${id}" role="menuitem">${esc(label)}${svg(icon, 20, 2)}</button>`;
   const items = (post ? opt("reply", "Reply", "reply") : "") +
     (m.body ? opt("copy", "Copy", "copy") : "") +
+    (isCoach() ? opt("viewed", "Viewed", "eye") : "") +
     (b.dataset.del ? opt("delete", "Delete", "trash", " danger") : "");
   const reacts = post ? `<div class="jc-mr">${EMO.map(([k, e]) =>
     `<button type="button" class="jc-me" data-jc="react" data-id="${id}" data-e="${k}" aria-label="${e}" aria-pressed="${mineRx.has(k)}">${e}</button>`).join("")}</div>` : "";
