@@ -493,8 +493,8 @@ export async function announcementHistory() {
 }
 
 /** Coach: post one. endsAt = ISO date/time, or null to leave it up (pinned) */
-export async function postAnnouncement(body, endsAt = null) {
-  return must(await sb.from("announcements").insert({ body, ends_at: endsAt, posted_by: me?.id }).select().single());
+export async function postAnnouncement(body, endsAt = null, isPublic = false) {
+  return must(await sb.from("announcements").insert({ body, ends_at: endsAt, posted_by: me?.id, is_public: !!isPublic }).select().single());
 }
 
 export async function takeDownAnnouncement(id) {

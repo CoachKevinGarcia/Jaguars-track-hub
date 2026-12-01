@@ -670,12 +670,12 @@ async function history(withForm) {
   const item = (a) => {
     const l = annLines(a), up = !a.ends_at || new Date(a.ends_at).getTime() > now;
     const when = new Date(a.created_at).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-    return `<div class="jc-hrow${up ? "" : " old"}"><div class="jc-mid"><b>${esc(l.head)}</b>${l.rest ? `<span>${esc(l.rest)}</span>` : ""}<small>${esc(when)}</small></div>` +
+    return `<div class="jc-hrow${up ? "" : " old"}"><div class="jc-mid"><b>${esc(l.head)}</b>${l.rest ? `<span>${esc(l.rest)}</span>` : ""}<small>${esc(when)}${a.is_public ? " · Public" : ""}</small></div>` +
       (coach && up ? `<button type="button" class="jc-btn ghost" data-jc="takedown" data-id="${a.id}">Take down</button>` : "") + `</div>`;
   };
   sheet(sheetHead(withForm ? "Announcement" : "History") +
     (withForm ? `<form id="jc-annform" class="jc-gform"><label class="jc-lbl">Announcement<textarea id="jc-anntext" rows="3" required maxlength="500"></textarea></label>` +
-      `<div class="jc-two"><label class="jc-lbl">Ends<input type="date" id="jc-annend"></label><label class="jc-chk"><input type="checkbox" id="jc-annpin"> Pinned</label></div>` +
+      `<div class="jc-two"><label class="jc-lbl">Ends<input type="date" id="jc-annend"></label><label class="jc-chk"><input type="checkbox" id="jc-annpin"> Pinned</label><label class="jc-chk"><input type="checkbox" id="jc-annpub"> Public</label></div>` +
       `<p class="jc-err" id="jc-gerr" role="alert" hidden></p><button type="submit" class="jc-btn">Post</button></form>` : "") +
     `<div class="jc-scroll">${all.map(item).join("")}</div>`);
 }
@@ -806,12 +806,12 @@ document.addEventListener("submit", async (e) => {
   }
   if (f.id === "jc-annform") {
     e.preventDefault();
-    const body = $("#jc-anntext").value.trim(), pin = $("#jc-annpin").checked, end = $("#jc-annend").value;
+    const body = $("#jc-anntext").value.trim(), pin = $("#jc-annpin").checked, end = $("#jc-annend").value, pub = $("#jc-annpub").checked;
     if (!body) return;
     if (!pin && !end) { formErr("Pick an end date, or tick Pinned."); return; }
     const endsAt = pin ? null : new Date(end + "T23:59:59").toISOString();
     $("button[type=submit]", f).disabled = true;
-    try { await J.postAnnouncement(body, endsAt); await loadAnn(); paintList(); closeSheet(); }
+    try { await J.postAnnouncement(body, endsAt, pub); await loadAnn(); paintList(); closeSheet(); }
     catch (x) { formErr(x.message); $("button[type=submit]", f).disabled = false; }
   }
 });

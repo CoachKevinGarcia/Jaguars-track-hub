@@ -77,7 +77,7 @@ div.jc-sub{cursor:default}
 .jc-search,.jc-lbl input,.jc-lbl textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:10px 14px;font:16px var(--body)}
 .jc-lbl{display:flex;flex-direction:column;gap:6px;font:600 14px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);flex:1}
 .jc-lbl textarea{resize:vertical;line-height:1.35}
-.jc-two{display:flex;align-items:flex-end;gap:12px}
+.jc-two{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
 .jc-chk{display:flex;align-items:center;gap:8px;min-height:44px;font-size:16px}
 .jc-chk input,.jc-pr input[type=checkbox]{width:22px;height:22px;accent-color:var(--navy);flex:none}
 .jc-gform{display:flex;flex-direction:column;gap:12px;min-height:0;flex:1}

@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-01.2";
+window.JAG_BUILD = "2026-12-01.3";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -40,7 +40,7 @@ window.JAG_BUILD = "2026-12-01.2";
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="app/jaguars-chat.css?v=9">
+<link rel="stylesheet" href="app/jaguars-chat.css?v=10">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -696,6 +696,23 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom, 0px))}
 #v-roll .toast{bottom:calc(150px + env(safe-area-inset-bottom, 0px))}
 #v-builder .confirm{bottom:calc(62px + env(safe-area-inset-bottom, 0px));z-index:45;padding-bottom:14px}
 #v-builder .toast{bottom:calc(80px + env(safe-area-inset-bottom, 0px))}
+body.jag-guest{padding-bottom:0}
+body.jag-guest #hub{display:block!important}
+body.jag-guest #hub .view:not(#v-guest),body.jag-guest #nav,body.jag-guest #v-roll{display:none!important}
+body.jag-guest #hub #v-guest[hidden]{display:flex!important}
+#hub #v-guest{flex-direction:column;gap:14px}
+#hub #v-guest .gbar{display:flex;justify-content:flex-end}
+#hub #v-guest .glogo{width:170px;aspect-ratio:360/149;margin:0 auto 14px;background:var(--on-navy);-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
+#hub #v-guest .hero{text-align:center}
+#hub #v-guest .hero p.ph{font-style:italic;opacity:.7}
+#hub #v-guest .gday{font-family:var(--display);font-weight:700;font-size:28px;letter-spacing:.03em;text-transform:uppercase;margin-top:6px;line-height:1.1}
+#hub #v-guest .gday small{display:block;font-family:var(--body);font-size:14.5px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--muted);margin-top:2px}
+#hub #v-guest .gnews{padding:10px 0;border-top:1px solid var(--line);white-space:pre-line;font-size:15.5px}
+#hub #v-guest .gnews:first-of-type{border-top:0}
+#hub #v-guest .gnews small{display:block;color:var(--muted);font-size:13px;margin-top:3px;white-space:normal}
+#hub #v-guest .glinks{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#hub #v-guest .glinks .btn{flex:1 1 140px;text-align:center;text-decoration:none}
+#hub #v-guest .tabs{margin-top:12px}
 .hubback{display:block;font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:600;font-size:15px;letter-spacing:.1em;text-transform:uppercase;text-decoration:none;color:#c9d2ea;background:#0a1836;padding:8px max(16px, env(safe-area-inset-left, 0px))}
 
 </style>
@@ -883,6 +900,14 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom, 0px))}
   </div>
 </section>
 
+<section class="view" id="v-guest" hidden></section>
+
+<section class="view" id="v-guestset" hidden>
+  <a class="back" href="#coach">&lsaquo; Coach</a>
+  <header class="top"><h1>Guest page</h1><span></span></header>
+  <div id="gs-body" class="pane"></div>
+</section>
+
 <!-- ===================== RELAYS ===================== -->
 <section class="view" id="v-relays" hidden>
   <a class="back" href="#coach">&lsaquo; Coach</a>
@@ -973,8 +998,8 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom, 0px))}
 </div>
 
 <nav id="nav" aria-label="Main"></nav>
-<script src="app/jaguars-db.js?v=7"></script>
-<script type="module" src="app/jaguars-chat.js?v=10"></script>
+<script src="app/jaguars-db.js?v=8"></script>
+<script type="module" src="app/jaguars-chat.js?v=11"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -1325,7 +1350,7 @@ function renderRelays(){
 
 /* ---------------- render + data wiring ---------------- */
 let raf = 0;
-function renderData(){ if (raf) return; raf = requestAnimationFrame(() => { raf = 0; renderSprintGroups(); renderDistance(); renderJumpers(); renderAthletes(); renderResults(); renderSheet(); renderRelays(); renderAthletePage(); const f = document.activeElement, busy = f && /^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName) && f.closest("#v-today,#v-sched,#v-event,#v-ranks,#v-me,#v-coach"); if (!busy) renderCur(); renderNav(); }); }
+function renderData(){ if (raf) return; raf = requestAnimationFrame(() => { raf = 0; renderSprintGroups(); renderDistance(); renderJumpers(); renderAthletes(); renderResults(); renderSheet(); renderRelays(); renderAthletePage(); const f = document.activeElement, busy = f && /^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName) && f.closest("#v-today,#v-sched,#v-event,#v-ranks,#v-me,#v-coach,#v-guestset"); if (!busy) renderCur(); renderNav(); }); }
 function initData(){
   if (!window.claude || !window.claude.use) { S.err = "none"; renderData(); return; }
   const timer = setTimeout(() => { if (!S.loaded) { S.slow = true; renderData(); } }, 10000);
@@ -1339,6 +1364,8 @@ function initData(){
     db.collection("rsvp").limit(400).onSnapshot(q => { const o = {}; q.docs.forEach(x => { o[x.id] = (x.data() || {}).a || {}; }); S.rsvp = o; renderData(); }, () => {});
     db.collection("subs").limit(500).onSnapshot(q => { S.subs = q.docs.map(x => Object.assign({id: x.id}, x.data())); renderData(); }, () => {});
     db.collection("plans").limit(400).onSnapshot(q => { const o = {}; q.docs.forEach(x => { o[x.id] = x.data() || {}; }); S.plans = o; renderData(); }, () => {});
+    db.doc("guest/today").onSnapshot(d => { S.gToday = (d && d.exists !== false && d.data && d.data()) || null; renderData(); }, () => {});
+    db.doc("guest/site").onSnapshot(d => { S.gSite = (d && d.exists !== false && d.data && d.data()) || null; renderData(); }, () => {});
     db.doc("meta/off").onSnapshot(d => { S.off = (d && d.exists !== false && d.data && d.data()) || {}; renderData(); }, () => {});
     db.collection("points").limit(200).onSnapshot(q => { const o = {}; q.docs.forEach(x => { o[x.id] = x.data() || {}; }); S.pts = o; renderData(); }, () => {});
     db.collection("records").onSnapshot(q => { const o = {}; q.docs.forEach(x => { o[x.id] = x.data() || {}; }); S.recs = o; renderData(); }, () => {});
@@ -1671,7 +1698,7 @@ function renderCoach(){
   h += '<section class="card"><h3>Approvals' + (pend.length ? " · " + pend.length : "") + '</h3>' + (pend.map(s => { const a = getA(s.a), b = best(a, s.ev), v = parseMark(s.ev, s.m), pr = b && (FIELD.has(s.ev) ? v > b.v : v < b.v);
     return '<div class="pend" data-id="' + esc(s.id) + '"><div class="li" style="padding:0;border:0;min-height:0"><span><b>' + esc(a.n) + '</b></span><span class="r">' + (s.d ? fmtD(parseD(s.d)) : "") + '</span></div><div>' + esc(evN(s.ev, a.s) || s.ev) + ' <b class="num">' + esc(s.m) + '</b>' + met(s.ev, s.m) + (pr ? ' <span class="chip">Would be a PR</span>' : '') + '<small style="display:block;color:var(--muted);font-size:13.5px">Best on record: ' + (b ? esc(b.d) : "none") + (s.note ? " · Note: " + esc(s.note) : "") + '</small></div>' +
       '<input type="text" class="fix" id="fix-' + esc(s.id) + '" value="' + esc(s.m) + '" aria-label="Corrected mark" hidden><div class="acts"><button class="btn ok small" type="button" data-act="approve">Approve</button><button class="btn ghost small" type="button" data-act="fix">Fix</button><button class="btn ghost small" type="button" data-act="dismiss">Dismiss</button></div></div>'; }).join("") || '<div class="status">Nothing waiting. Times an athlete submits show up here.</div>') + '</section>';
-  h += '<h4>Coach tools</h4><div class="tiles">' + [["roll", "Roll call", "Take roll, import, print"], ["results", "Results", "Log marks and test days"], ["athletes", "Athletes", "Roster and athlete pages"], ["groups", "Groups + paces", "Sprint groups, distance paces"], ["postplan", "Post plan", ""]].map(t => '<a class="tile" href="#' + t[0] + '"><b>' + t[1] + '</b><span>' + t[2] + '</span></a>').join("") + '</div>';
+  h += '<h4>Coach tools</h4><div class="tiles">' + [["roll", "Roll call", "Take roll, import, print"], ["results", "Results", "Log marks and test days"], ["athletes", "Athletes", "Roster and athlete pages"], ["groups", "Groups + paces", "Sprint groups, distance paces"], ["postplan", "Post plan", ""], ["guestset", "Guest page", ""]].map(t => '<a class="tile" href="#' + t[0] + '"><b>' + t[1] + '</b><span>' + t[2] + '</span></a>').join("") + '</div>';
   h += '<section class="card"><h3>See it as an athlete</h3><p class="lede">Opens the app the way one athlete would see it. Anything you answer or submit there is saved under their name.</p><div class="form"><label>Athlete<select id="va-sel"><option value="">Choose an athlete</option>' + actives().map(a => '<option value="' + esc(a.id) + '">' + esc(a.n) + '</option>').join("") + '</select></label><button class="btn ghost" type="button" data-vaon="1">View as this athlete</button></div></section>';
   el.innerHTML = h; if (window.JAG && JAG.fillPending) JAG.fillPending(el); if (window.JAG && JAG.fillActivity) JAG.fillActivity(el); if (window.JAG && JAG.fillCoaches) JAG.fillCoaches(el);
 }
@@ -1705,7 +1732,7 @@ let curView = "today", curSec = "today";
 function renderNav(){ const last = viewAs ? "me" : "coach", np = S.subs.filter(s => s.status !== "dismissed").length;
   const cu = window.JagChat ? JagChat.unread() : 0; $("#nav").innerHTML = ["today", "sched", "ranks", last, "chat"].map(k => '<a href="#' + k + '"' + (k === curSec || (curSec === "coach" && k === "me") || (curSec === "me" && k === "coach") ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[k] + '</svg><span>' + LABEL[k] + '</span>' + (k === "coach" && np ? '<span class="badge">' + np + '</span>' : '') + (k === "chat" && cu ? '<span class="badge">' + (cu > 99 ? "99+" : cu) + '</span>' : '') + '</a>').join(""); }
 window.JAGHUB = { renderNav: () => renderNav() };
-const TOPV = ["today", "sched", "ranks", "coach", "me"], SUBV = ["athletes", "results", "groups", "history", "postplan"], EMB = ["roll"];
+const TOPV = ["today", "sched", "ranks", "coach", "me"], SUBV = ["athletes", "results", "groups", "history", "postplan", "guestset"], EMB = ["roll"];
 function fitDay(){ fitObs.disconnect();
   $$(".card.rsv.practice .rs-head.daycard > b").forEach(b => { const dy = b.querySelector(".dyf"); if (!dy) return;
     dy.textContent = dy.dataset.f; b.style.fontSize = ""; b.style.display = "block"; b.style.whiteSpace = "nowrap";
@@ -1721,9 +1748,9 @@ let fitT = 0; const fitSoon = () => { cancelAnimationFrame(fitT); fitT = request
 const fitRoot = document.getElementById("hub") || document.body, fitOpt = { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] }, fitObs = new MutationObserver(fitSoon); fitObs.observe(fitRoot, fitOpt);
 window.addEventListener("resize", fitSoon);
 try { document.fonts.ready.then(fitSoon); document.fonts.addEventListener("loadingdone", fitSoon); } catch (e) {}
-function renderCur(){ if (curView === "today" || curView === "history") renderToday(); else if (curView === "sched") renderSchedule(); else if (curView === "ranks") renderRanks(); else if (curView === "coach") renderCoach(); else if (curView === "me") renderMe(); else if (curView === "event") renderEvent(); else if (curView === "mate") renderMate(); }
+function renderCur(){ if (curView === "today" || curView === "history") renderToday(); else if (curView === "sched") renderSchedule(); else if (curView === "ranks") renderRanks(); else if (curView === "coach") renderCoach(); else if (curView === "me") renderMe(); else if (curView === "event") renderEvent(); else if (curView === "mate") renderMate(); else if (curView === "guestset") renderGuestSet(); }
 function show(name){
-  name = name || "today"; if (ATHU()) { landAthlete(); if (name === "coach" || name === "athletes" || name === "results" || name === "groups" || name === "postplan" || name.indexOf("ath-") === 0 || EMB.some(e => name === e || name.indexOf(e + "-") === 0)) name = "me"; }
+  name = name || "today"; if (ATHU()) { landAthlete(); if (name === "coach" || name === "athletes" || name === "results" || name === "groups" || name === "postplan" || name === "guestset" || name.indexOf("ath-") === 0 || EMB.some(e => name === e || name.indexOf(e + "-") === 0)) name = "me"; }
   if (name !== "chat" && name.indexOf("chat-") !== 0 && window.JagChat) JagChat.hide();
   rsEdit = rsChange = clrAsk = null; subFlash = ""; const prevView = curView; if (curView === "ranks" && name.indexOf("tm-") === 0) rkY = window.scrollY;
   const emb = EMB.find(e => name === e || name.indexOf(e + "-") === 0), embEl = emb && document.getElementById("v-" + emb);
@@ -1793,6 +1820,91 @@ document.addEventListener("submit", async e => {
 });
 
 document.addEventListener("toggle", e => { const d = e.target; if (d && d.matches && d.matches('details[name="hist"]') && d.open) $$('details[name="hist"][open]').forEach(x => { if (x !== d) x.open = false; }); }, true);
+
+/* ---------------- guest view (no account; data from guest_view only) ---------------- */
+const GLINKS = [["Instagram", "https://www.instagram.com/jvhs_trackandfield/"], ["Linktree", "https://linktr.ee/coachgarcia.kevin"]];
+const GKIND = {practice: "Practice day", meeting: "Meeting day", meet: "Meet day", off: "No practice"};
+let GV = null, gSex = "W", gTab = 0, gEv = 0, gTm = "A";
+const gDay = () => (GV && /^\d{4}-\d\d-\d\d$/.test(GV.d || "") ? GV.d : iso(TODAY));
+const gMeetOn = d => MEETS.find(m => m[3] !== "key" && d >= m[0] && d <= (m[4] || m[0]));
+function gKind(){
+  const d = gDay(), w = parseD(d).getDay();
+  if (GV.pick && GKIND[GV.pick]) return GV.pick;
+  if (GV.off || GV.att === "off") return "off";
+  if (GV.att === "meet" || gMeetOn(d)) return "meet";
+  if (MEETS.some(m => m[3] === "key" && /break/i.test(m[1]) && d >= m[0] && d <= (m[4] || m[0]))) return "off";
+  if (MEETS.some(m => m[3] === "key" && m[0] === d && /meeting/i.test(m[1]))) return "meeting";
+  if (w === 0 || w === 6 || isOff({kind: "practice", d})) return "off";
+  return "practice";
+}
+const gVenue = m => m[2].split(" · ").slice(1).filter(p => !/\d:\d\d\s?[AP]M/.test(p) && p !== "Home" && p !== "Away").join(" · ");
+const gFld = E => /Jump|Vault|Shot|Discus/.test(E.t);
+const gRows = E => { const allR = E.a || E.rows || []; return gFld(E) || gTm === "F" ? (E.rows || []) : gTm === "H" ? allR.filter(r => /[ch]$/.test(r.m)) : allR; };
+function gRecords(){
+  const R = GV.records || {}, sexSeg = '<nav class="seg">' + [["W", "Girls"], ["M", "Boys"]].map(x => '<a href="#" data-gsex="' + x[0] + '"' + (gSex === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>').join("") + '</nav>';
+  let h = '<section class="card"><h3>Records</h3><div class="tabs">' + ["Records", "CIF & League"].map((t, i) => '<button type="button" data-gtab="' + i + '" aria-selected="' + (i === gTab) + '">' + t + '</button>').join("") + '</div><div style="margin-top:12px">' + sexSeg + '</div>';
+  if (gTab === 0) {
+    const L = R[gSex === "W" ? "girls" : "boys"], evs = (L && L.events) || [], E = evs[gEv] || evs[0];
+    if (!E) return h + '<div class="status">No marks</div></section>';
+    h += '<div class="form"><label>Event<select id="g-ev">' + evs.map((e, i) => '<option value="' + i + '"' + (e === E ? " selected" : "") + '>' + esc(e.t) + '</option>').join("") + '</select></label></div>';
+    if (!gFld(E)) h += '<nav class="seg" style="margin-top:10px">' + [["A", "All"], ["F", "FAT only"], ["H", "HT only"]].map(x => '<a href="#" data-gtm="' + x[0] + '"' + (gTm === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>').join("") + '</nav>';
+    const rows = gRows(E);
+    h += '<div style="margin-top:10px">' + (rows.map((r, i) => '<div class="rank"><span class="n">' + (i + 1) + '</span><span>' + esc(r.n) + '<small>' + esc(r.y) + (r.mt ? " · " + esc(r.mt) : "") + '</small></span><span class="m">' + esc(r.m) + (r.w ? ' <small style="display:inline;font-weight:400">' + esc(r.w) + '</small>' : "") + (gFld(E) ? met("LJ", r.m) : "") + '</span></div>').join("") || '<div class="status">No marks</div>') + '</div>';
+    return h + (L && L.asof ? '<p class="fine">As of ' + fmtD(parseD(L.asof)) + '</p>' : "") + '</section>';
+  }
+  const H = R.honors, L = ((H && H.rows) || []).filter(r => r.s === gSex), ord = p => !p ? "" : p === 2 ? '<span class="md m2">Runner up</span>' : (p < 4 ? '<span class="md m' + p + '">' : "") + p + ((p % 100 - p % 10 !== 10 && ["th", "st", "nd", "rd"][p % 10]) || "th") + (p < 4 ? "</span>" : "");
+  h += L.length ? '<div class="scroll hon"><table class="wide fit"><thead><tr><th>Year</th><th>Athlete</th><th>Event</th><th>League</th><th>CIF</th><th>Finals</th><th>Masters</th><th>State</th></tr></thead><tbody>' + L.map(r => '<tr><td class="num">' + esc(r.y) + '</td><td>' + esc(r.n) + (r.r ? '<span class="met">' + esc(r.r) + '</span>' : "") + '</td><td>' + esc(r.e) + '</td><td>' + (r.lg === 1 ? '<span class="chip hc" style="margin:0">Champ</span>' : ord(r.lg)) + '</td><td>' + (r.cif ? '<span class="chip hf" style="margin:0">CIF</span>' : "") + '</td><td class="num">' + ord(r.f) + '</td><td class="num">' + ord(r.ms) + '</td><td class="num">' + ord(r.st) + '</td></tr>').join("") + '</tbody></table></div>' : '<div class="status">No marks</div>';
+  return h + '</section>';
+}
+function renderGuest(){
+  const el = $("#v-guest"); if (!el || !GV) return;
+  const d = gDay(), dt = parseD(d), k = gKind(), mt = k === "meet" ? gMeetOn(d) : null;
+  let h = '<div class="gbar"><button class="btn ghost small" type="button" data-gsignin="1">Sign in</button></div>';
+  h += '<section class="hero"><div class="glogo" role="img" aria-label="Jaguars"></div><div class="eyebrow">Jurupa Valley High School</div><h2>Jaguars Track &amp; Field</h2>' + (GV.line ? '<p>' + esc(GV.line) + '</p>' : '<p class="ph">[Your line here]</p>') + '</section>';
+  h += '<section class="card"><h3>Today</h3><div class="gday">' + GKIND[k] + '<small>' + DOWF[dt.getDay()] + ", " + fmtD(dt) + (mt ? " · " + esc(mt[1]) : "") + '</small></div></section>';
+  const news = Array.isArray(GV.news) ? GV.news : [];
+  if (news.length) h += '<section class="card"><h3>Announcements</h3>' + news.map(n => { const w = new Date(n.at); return '<div class="gnews">' + esc(n.body) + (isNaN(w) ? "" : '<small>' + DOW[w.getDay()] + ", " + fmtD(w) + '</small>') + '</div>'; }).join("") + '</section>';
+  const up = MEETS.filter(m => m[3] !== "key" && (m[4] || m[0]) >= d);
+  h += '<section class="card"><h3>Meets</h3>' + (up.map(m => { const md = parseD(m[0]), v = gVenue(m), ha = m[3] === "home" ? "Home" : m[3] === "away" ? "Away" : "";
+    return '<div class="li meet" style="--c:' + MCOL[m[3]] + '"><span><span class="mdate num">' + MON[md.getMonth()] + " " + md.getDate() + '</span> <b>' + esc(m[1]) + '</b>' + (v ? '<small>' + esc(v) + '</small>' : '') + '</span><span class="r">' + ha + '</span></div>'; }).join("") || '<div class="status">No meets</div>') + '</section>';
+  h += gRecords();
+  const staff = Array.isArray(GV.staff) ? GV.staff : [];
+  if (staff.length) h += '<section class="card"><h3>Coaches</h3>' + staff.map(c => '<div class="li"><span>' + esc(([c.first, c.last].filter(Boolean).join(" ").trim()) || c.u || "") + '</span></div>').join("") + '</section>';
+  h += '<section class="card"><h3>Join</h3><div class="glinks"><button class="btn" type="button" data-gjoin="1">Create account</button></div></section>';
+  h += '<section class="card"><h3>Links</h3><div class="glinks">' + GLINKS.map(l => '<a class="btn ghost" href="' + l[1] + '" target="_blank" rel="noopener">' + l[0] + '</a>').join("") + '</div></section>';
+  el.innerHTML = h;
+  const lg = $(".glogo", el); if (lg) { const u = "url(" + LOGO_W + ")"; lg.style.webkitMaskImage = u; lg.style.maskImage = u; }
+}
+window.JAGGUEST = { open(data){ GV = data || {}; gEv = 0; document.body.classList.add("jag-guest"); renderGuest(); window.scrollTo(0, 0); } };
+document.addEventListener("click", e => {
+  if (!document.body.classList.contains("jag-guest")) return;
+  const t = e.target, x = t.closest("[data-gsex],[data-gtab],[data-gtm],[data-gsignin],[data-gjoin]"); if (!x) return;
+  e.preventDefault();
+  if (x.dataset.gsex) { gSex = x.dataset.gsex; gEv = 0; }
+  else if (x.dataset.gtab) gTab = +x.dataset.gtab;
+  else if (x.dataset.gtm) gTm = x.dataset.gtm;
+  else { document.body.classList.remove("jag-guest"); if (window.JAG && JAG.showLogin) JAG.showLogin(x.dataset.gjoin ? "create" : "signin"); return; }
+  renderGuest();
+});
+document.addEventListener("change", e => { if (e.target.id === "g-ev" && GV) { gEv = +e.target.value; renderGuest(); } });
+
+/* ---------------- guest page settings (coach) ---------------- */
+let gsMsg = "";
+function renderGuestSet(){
+  const el = $("#gs-body"); if (!el) return;
+  const t = iso(TODAY), cur = S.gToday && S.gToday.d === t && GKIND[S.gToday.kind] ? S.gToday.kind : "";
+  el.innerHTML = '<section class="card"><h3>Today</h3><nav class="seg wrapseg" style="margin-top:12px">' + [["", "Auto"]].concat(Object.entries(GKIND)).map(x => '<a href="#" data-gsk="' + x[0] + '"' + (cur === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>').join("") + '</nav></section>' +
+    '<section class="card"><h3>Landing line</h3><div class="form"><input type="text" id="gs-line" maxlength="140" aria-label="Landing line" value="' + esc((S.gSite && S.gSite.line) || "") + '"><button class="btn" type="button" id="gs-save">Save</button><div class="msg" id="gs-msg">' + esc(gsMsg) + '</div></div></section>';
+}
+document.addEventListener("click", async e => {
+  const k = e.target.closest("[data-gsk]"), sv = e.target.closest("#gs-save"); if (!k && !sv) return;
+  e.preventDefault(); if (!DB) return;
+  try {
+    if (k) { const nx = k.dataset.gsk ? {d: iso(TODAY), kind: k.dataset.gsk} : null; if (nx) await DB.doc("guest/today").set(nx); else await DB.doc("guest/today").delete(); S.gToday = nx; gsMsg = ""; }
+    else { const line = $("#gs-line").value.trim(); const nx = Object.assign({}, S.gSite || {}, {line}); await DB.doc("guest/site").set(nx); S.gSite = nx; gsMsg = "Saved."; }
+  } catch (x) { gsMsg = "Couldn't save that."; }
+  renderGuestSet();
+});
 
 setupMeets(); setupSheet(); setupForms();
 show(location.hash.slice(1)); renderData(); initData();

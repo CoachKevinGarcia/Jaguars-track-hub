@@ -20,7 +20,7 @@ select jsonb_build_object(
   'today', public.guest_view()->>'d', 'pick', public.guest_view()->'pick', 'off', public.guest_view()->'off', 'att', public.guest_view()->'att',
   'line_set', public.guest_view()->>'line' is not null,
   'news', jsonb_array_length(public.guest_view()->'news'),
-  'staff', jsonb_array_length(public.guest_view()->'staff'),
+  'staff', (select jsonb_agg(x->>'u') from jsonb_array_elements(public.guest_view()->'staff') x),
   'boys_events', jsonb_array_length(coalesce(public.guest_view()->'records'->'boys'->'events', '[]')),
   'girls_events', jsonb_array_length(coalesce(public.guest_view()->'records'->'girls'->'events', '[]')),
   'honors_rows', jsonb_array_length(coalesce(public.guest_view()->'records'->'honors'->'rows', '[]')),

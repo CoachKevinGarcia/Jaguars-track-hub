@@ -67,7 +67,7 @@
       }
       const links = newpass ? '' : create || setup
         ? '<button class="link" type="button" data-mode="signin">Back to sign in</button>'
-        : '<button class="link" type="button" data-mode="create">Create account</button><br><button class="link" type="button" data-mode="setup">First time? Set up your account</button>';
+        : '<button class="link" type="button" data-mode="create">Create account</button><br><button class="link" type="button" data-mode="setup">First time? Set up your account</button><br><button class="link" type="button" data-guest="1">Visit as guest</button>';
       box.innerHTML = '<form class="box" autocomplete="on" novalidate>' +
         '<div class="logo" role="img" aria-label="Jaguars"></div><h1>Jaguars Track &amp; Field</h1><p class="sub">' + sub + '</p>' +
         fields +
@@ -77,7 +77,7 @@
         links + '</form>';
       const f = box.querySelector("form"), msg = box.querySelector(".err"), go = box.querySelector(".go");
       const val = id => { const i = f.querySelector("#" + id); return i ? i.value.trim() : ""; };
-      box.querySelectorAll(".link").forEach(b => { b.onclick = () => draw(b.dataset.mode, ""); });
+      box.querySelectorAll(".link").forEach(b => { b.onclick = () => b.dataset.guest ? openGuest(msg) : draw(b.dataset.mode, ""); });
       f.onsubmit = async e => {
         e.preventDefault(); msg.textContent = "";
         const p = f.querySelector("#jl-pass").value;
@@ -118,6 +118,21 @@
     };
     showLogin.draw = draw;
     draw(startMode || "signin", startErr || "");
+  }
+  JAG.showLogin = mode => { document.body.classList.remove("jag-guest"); showLogin(mode || "signin", ""); };
+
+  /* guest view: no account, only what public.guest_view() returns */
+  async function openGuest(msg) {
+    try {
+      const J = await LIB;
+      const { data, error } = await J.sb.rpc("guest_view");
+      if (error) throw error;
+      if (!window.JAGGUEST) throw new Error("That didn't work. Try again.");
+      const box = document.getElementById("jag-login"); if (box) box.remove();
+      window.JAGGUEST.open(data || {});
+    } catch (x) {
+      if (msg) msg.textContent = /failed to fetch|network/i.test((x && x.message) || "") ? "Can't reach the team server. Check your connection." : ((x && x.message) || "That didn't work. Try again.");
+    }
   }
 
   /* signed in: waiting for approval, must pick a new password, or straight in */
