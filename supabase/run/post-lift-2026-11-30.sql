@@ -1,0 +1,7 @@
+insert into public.app_docs as d (collection, id, data) values ('plans', 'sprint-2026-11-30', jsonb_build_object('rows', $r$[{"days": "Mon", "hard": false, "k": "Lift", "v": "1A\tT-Bar Deadlift 3x5\n1B\tBox Jump 3x5\n2A\tRDL's 3x8\n2B\tGood Mornings 3x8\n3A\tGlute Thrust 4x4\n4A\tWalking Lunges 2x BBall Court\n5A\tMedball: Overhead, Slam, Push 3x8 Quick\n6A\tCalf Raise 3x10\n6B\tIso Calf Hold 3x10"}]$r$::jsonb))
+on conflict (collection, id) do update set data = jsonb_set(d.data, '{rows}',
+  coalesce((select jsonb_agg(x) from jsonb_array_elements(d.data->'rows') x where x->>'days' <> 'Mon'), '[]'::jsonb) || excluded.data->'rows'), updated_at = now();
+insert into public.app_docs as d (collection, id, data) values ('plans', 'jumps-2026-11-30', jsonb_build_object('rows', $r$[{"days": "Mon", "hard": false, "k": "Lift", "v": "1A\tT-Bar Deadlift 3x5\n1B\tBox Jump 3x5\n2A\tRDL's 3x8\n2B\tGood Mornings 3x8\n3A\tGlute Thrust 4x4\n4A\tWalking Lunges 2x BBall Court\n5A\tMedball: Overhead, Slam, Push 3x8 Quick\n6A\tCalf Raise 3x10\n6B\tIso Calf Hold 3x10"}]$r$::jsonb))
+on conflict (collection, id) do update set data = jsonb_set(d.data, '{rows}',
+  coalesce((select jsonb_agg(x) from jsonb_array_elements(d.data->'rows') x where x->>'days' <> 'Mon'), '[]'::jsonb) || excluded.data->'rows'), updated_at = now();
+select id, updated_at, data from public.app_docs where collection='plans' and id in ('sprint-2026-11-30','jumps-2026-11-30','relays-2026-11-30') order by id;
