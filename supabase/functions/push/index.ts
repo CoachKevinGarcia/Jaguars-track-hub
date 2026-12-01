@@ -121,7 +121,7 @@ async function onMessage(id: number) {
   }
   ids = ids.filter((x) => x !== m.sender_id);
   const from = shortName(all.find((p) => p.id === m.sender_id), all);
-  const what = m.body ? clip(String(m.body)) : (m.media_type === "video" ? "Sent a video" : "Sent a photo");
+  const what = m.body ? clip(String(m.body)) : (String(m.media_type || "").startsWith("video/") ? "Sent a video" : "Sent a photo");
   const title = room.kind === "team" ? "Team" : room.kind === "group" ? (room.name || "Group") : from;
   const text = room.kind === "dm" ? what : `${from}: ${what}`;
   return sendTo(ids, { title, body: text, url: `${APP_URL}#chat-${room.id}`, tag: `chat-${room.id}` }, "messages", room.id);

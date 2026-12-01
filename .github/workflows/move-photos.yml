@@ -1,0 +1,92 @@
+name: Move chat photos to Cloudflare R2
+
+# Copies every photo in Supabase Storage (bucket chat-photos) to the R2 bucket
+# under p/, checks each copy byte for byte, points the chat messages at the
+# copies, and (only when delete_old is ticked) deletes the checked originals
+# from Supabase to free the space. Photos that didn't copy are left alone.
+# Nothing secret is printed.
+on:
+  push:
+    branches: [track-hub-app]
+    paths: [".github/workflows/move-photos.yml"]
+  workflow_dispatch:
+    inputs:
+      delete_old:
+        description: "Delete the originals from Supabase after they're checked"
+        type: boolean
+        default: false
+
+jobs:
+  move:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || 'a7c1a00da5b2af519dacf74c03a2f0ee' }}
+      PROJECT_REF: qgfiswvzgtnqpzxcryic
+      BUCKET: jaguars-video
+      DELETE_OLD: ${{ inputs.delete_old }}
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      AWS_DEFAULT_REGION: auto
+    steps:
+      - name: Move
+        run: |
+          set -uo pipefail
+          URL="https://$PROJECT_REF.supabase.co"
+          SRV=$(curl -s -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$PROJECT_REF/api-keys?reveal=true" | jq -r '[.[] | select(.name=="service_role")][0].api_key')
+          echo "::add-mask::$SRV"; [ -n "$SRV" ] && [ "$SRV" != null ] || { echo "Couldn't read project keys"; exit 1; }
+          acct=$(echo "$CF_ACCOUNT" | tr -d '[:space:]')
+          kid=$(curl -s -H "Authorization: Bearer $CF_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$acct/tokens/verify" | jq -r '.result.id // empty')
+          [ -n "$kid" ] || kid=$(curl -s -H "Authorization: Bearer $CF_TOKEN" https://api.cloudflare.com/client/v4/user/tokens/verify | jq -r '.result.id // empty')
+          [ -n "$kid" ] || { echo "Cloudflare didn't accept the token"; exit 1; }
+          ksec=$(printf '%s' "$CF_TOKEN" | sha256sum | cut -d' ' -f1); echo "::add-mask::$ksec"
+          export AWS_ACCESS_KEY_ID="$kid" AWS_SECRET_ACCESS_KEY="$ksec"
+          EP="https://$acct.r2.cloudflarestorage.com"
+          s3() { aws s3api --endpoint-url "$EP" "$@"; }
+          sql() { jq -n --arg q "$1" '{query:$q}' | curl -s -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data @-; }
+
+          sql "select name, coalesce((metadata->>'size')::bigint, 0) as size, coalesce(metadata->>'mimetype', 'image/jpeg') as type from storage.objects where bucket_id = 'chat-photos' order by name" > list.json
+          jq -e 'type == "array"' list.json >/dev/null || { echo "Couldn't list photos: $(cat list.json)"; exit 1; }
+          total=$(jq length list.json); echo "Photos in Supabase: $total ($(jq '[.[].size] | add // 0 | . / 1048576 | floor' list.json) MB)"
+          : > done.txt; : > failed.txt
+          jq -c '.[]' list.json | while read -r row; do
+            name=$(echo "$row" | jq -r .name); type=$(echo "$row" | jq -r .type)
+            if ! [[ "$name" =~ ^[0-9a-f-]{36}/[0-9a-f-]{36}\.[a-z0-9]{1,8}$ ]]; then echo "$name (odd name)" >> failed.txt; continue; fi
+            rm -f f.bin
+            code=$(curl -s -o f.bin -w "%{http_code}" "$URL/storage/v1/object/chat-photos/$name" -H "apikey: $SRV" -H "Authorization: Bearer $SRV")
+            if [ "$code" != 200 ]; then echo "$name (download HTTP $code)" >> failed.txt; continue; fi
+            md5=$(md5sum f.bin | cut -d' ' -f1); size=$(stat -c %s f.bin)
+            key="p/$name"
+            s3 put-object --bucket "$BUCKET" --key "$key" --body f.bin --content-type "$type" > /dev/null 2>&1 || { echo "$name (upload failed)" >> failed.txt; continue; }
+            h=$(s3 head-object --bucket "$BUCKET" --key "$key" 2>/dev/null)
+            if [ "$(echo "$h" | jq -r .ContentLength)" = "$size" ] && [ "$(echo "$h" | jq -r '.ETag | gsub("\""; "")')" = "$md5" ]; then
+              echo "$name" >> done.txt
+            else
+              echo "$name (copy didn't match)" >> failed.txt
+            fi
+          done
+          echo "Copied and checked: $(wc -l < done.txt) of $total"
+          if [ -s failed.txt ]; then echo "Not copied:"; cat failed.txt; fi
+
+          if [ -s done.txt ]; then
+            names=$(jq -R . done.txt | jq -s -c .)
+            q="update public.messages set media_path = 'p/' || media_path where media_path in (select jsonb_array_elements_text('$names'::jsonb)) returning id"
+            echo "Chat messages now pointing at Cloudflare: $(sql "$q" | jq 'if type=="array" then length else . end')"
+          fi
+          echo "Photo messages still pointing at Supabase: $(sql "select count(*)::int n from public.messages where media_path is not null and media_path not like 'p/%' and media_path not like 'v/%'" | jq -r '.[0].n')"
+          echo "Photo messages whose photo isn't in either place: $(sql "select count(*)::int n from public.messages m where m.media_path is not null and m.media_path not like 'v/%' and not exists (select 1 from storage.objects o where o.bucket_id='chat-photos' and (o.name = m.media_path or 'p/' || o.name = m.media_path))" | jq -r '.[0].n')"
+
+          if [ "$DELETE_OLD" = true ] && [ -s done.txt ]; then
+            # only originals whose copy checked out, and whose message (if any) now points at the copy
+            split -l 100 done.txt batch.
+            for b in batch.*; do
+              body=$(jq -R . "$b" | jq -s -c '{prefixes: .}')
+              curl -s -o /dev/null -w "Delete batch: HTTP %{http_code}\n" -X DELETE "$URL/storage/v1/object/chat-photos" -H "apikey: $SRV" -H "Authorization: Bearer $SRV" -H "Content-Type: application/json" -d "$body"
+            done
+            echo "Photos left in Supabase: $(sql "select count(*)::int n, coalesce(sum((metadata->>'size')::bigint), 0)::bigint bytes from storage.objects where bucket_id = 'chat-photos'" | jq -c '.[0]')"
+          else
+            echo "Originals kept in Supabase (delete_old not ticked)."
+          fi
+          [ ! -s failed.txt ]

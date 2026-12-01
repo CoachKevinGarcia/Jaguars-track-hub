@@ -321,11 +321,12 @@ export async function sendMessage(roomId, body, photoFile = null, onProgress = n
     ({ media_path, media_type } = await putVideo(roomId, photoFile, onProgress));
   } else if (photoFile) {
     if (!photoFile.type.startsWith("image/")) throw new Error("That file can't be sent.");
-    if (photoFile.size > 10 * 1024 * 1024) throw new Error("That photo is over 10 MB.");
-    const ext = (photoFile.name.split(".").pop() || "jpg").toLowerCase();
-    media_path = `${roomId}/${crypto.randomUUID()}.${ext}`;
-    media_type = photoFile.type;
-    must(await sb.storage.from("chat-photos").upload(media_path, photoFile, { contentType: media_type }));
+    if (photoFile.size > 25 * 1024 * 1024) throw new Error("That photo is over 25 MB.");
+    // full-size photos go straight to Cloudflare R2 too
+    const up = await videoCall({ action: "photo_upload", room: roomId, type: photoFile.type, size: photoFile.size });
+    await putBlob(up.url, photoFile, up.contentType, onProgress ? (n) => onProgress(n / photoFile.size) : null, "Photo");
+    media_path = up.key;
+    media_type = up.contentType;
   }
   try {
     return must(await sb.from("messages")
@@ -347,21 +348,46 @@ async function videoCall(body) {
   }
   return data;
 }
+// One PUT to a signed R2 link; onLoaded gets the bytes sent so far
+function putBlob(url, blob, type, onLoaded, what = "Video") {
+  return new Promise((res, rej) => {
+    const x = new XMLHttpRequest();
+    x.open("PUT", url);
+    if (type) x.setRequestHeader("Content-Type", type);
+    x.upload.onprogress = (e) => { if (onLoaded && e.lengthComputable) onLoaded(e.loaded); };
+    x.onload = () => (x.status >= 200 && x.status < 300 ? res() : rej(new Error(`${what} didn't go through. Try again.`)));
+    x.onerror = () => rej(new Error(`${what} didn't go through. Check your connection and try again.`));
+    x.send(blob);
+  });
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// Big clips go up in parts, 3 at a time; a part that fails is tried again
+async function putParts(up, file, onProgress) {
+  const n = up.urls.length, size = up.partSize, sent = new Array(n).fill(0);
+  const tell = () => { if (onProgress) onProgress(sent.reduce((a, b) => a + b, 0) / file.size); };
+  let next = 0;
+  const one = async (i) => {
+    const part = file.slice(i * size, Math.min(file.size, (i + 1) * size));
+    for (let t = 0; ; t++) {
+      try { await putBlob(up.urls[i], part, null, (b) => { sent[i] = b; tell(); }); sent[i] = part.size; tell(); return; }
+      catch (e) { sent[i] = 0; tell(); if (t >= 4) throw e; await wait(2000 * (t + 1)); }
+    }
+  };
+  const worker = async () => { while (next < n) await one(next++); };
+  await Promise.all([worker(), worker(), worker()]);
+  for (let t = 0; ; t++) {
+    try { await videoCall({ action: "complete", key: up.key, uploadId: up.uploadId, parts: n }); return; }
+    catch (e) { if (t >= 2) throw e; await wait(2000); }
+  }
+}
 async function putVideo(roomId, file, onProgress) {
   const type = (file.type || "video/mp4").split(";")[0];
   const up = await videoCall({ action: "upload", room: roomId, type, size: file.size });
   try {
-    await new Promise((res, rej) => {
-      const x = new XMLHttpRequest();
-      x.open("PUT", up.url);
-      x.setRequestHeader("Content-Type", up.contentType);
-      x.upload.onprogress = (e) => { if (onProgress && e.lengthComputable) onProgress(e.loaded / e.total); };
-      x.onload = () => (x.status >= 200 && x.status < 300 ? res() : rej(new Error("Video didn't go through. Try again.")));
-      x.onerror = () => rej(new Error("Video didn't go through. Check your connection and try again."));
-      x.send(file);
-    });
+    if (up.uploadId) await putParts(up, file, onProgress);
+    else await putBlob(up.url, file, up.contentType, onProgress ? (b) => onProgress(b / file.size) : null);
   } catch (e) {
-    videoCall({ action: "cancel", key: up.key }).catch(() => {});
+    videoCall({ action: "cancel", key: up.key, uploadId: up.uploadId }).catch(() => {});
     throw e;
   }
   return { media_path: up.key, media_type: up.contentType };
@@ -372,10 +398,17 @@ export async function videoUrls(keys) {
   return (await videoCall({ action: "view", keys })).urls || {};
 }
 
-/** Short-lived link to show a chat photo */
-export async function photoUrl(path) {
-  const d = must(await sb.storage.from("chat-photos").createSignedUrl(path, 60 * 60));
-  return d.signedUrl;
+/** Short-lived links to show chat photos: path -> url (null if it can't be shown) */
+export async function photoUrls(paths) {
+  const out = {};
+  const r2 = paths.filter((p) => p.startsWith("p/")), old = paths.filter((p) => !p.startsWith("p/"));
+  for (let i = 0; i < r2.length; i += 40) Object.assign(out, (await videoCall({ action: "view", keys: r2.slice(i, i + 40) })).urls || {});
+  // photos sent before the move to Cloudflare, until they're copied over
+  if (old.length) {
+    const d = must(await sb.storage.from("chat-photos").createSignedUrls(old, 60 * 60));
+    for (const x of d || []) if (x.path) out[x.path] = x.signedUrl || null;
+  }
+  return out;
 }
 
 /** Hide your message (a copy stays for coaches) */

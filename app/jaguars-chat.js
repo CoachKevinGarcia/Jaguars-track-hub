@@ -51,6 +51,7 @@ const C = {
   video: null,         // clip picked for the next message (see jaguars-video.js)
   vurls: {},           // video key -> { url, at }
   urls: {},            // photo path -> signed url
+  urlsAt: {},          // photo path -> when the link was made
   sending: false,
   muted: new Set(),    // chats you muted
   rx: {},              // message id -> [{ p: profile id, e: reaction }]
@@ -323,7 +324,7 @@ function bubble(m, r) {
   const t = new Date(m.created_at);
   const isVid = !!m.media_path && String(m.media_type || "").startsWith("video/");
   const photo = !m.media_path ? "" : isVid ? `<div class="jc-vid" data-key="${esc(m.media_path)}">${vidInner(m.media_path)}</div>`
-    : `<button type="button" class="jc-img" data-jc="photo" data-path="${esc(m.media_path)}" aria-label="Photo">${C.urls[m.media_path] ? `<img src="${esc(C.urls[m.media_path])}" alt="">` : ""}</button>`;
+    : `<button type="button" class="jc-img" data-jc="photo" data-path="${esc(m.media_path)}" aria-label="Photo">${C.urls[m.media_path] ? imgTag(m.media_path) : ""}</button>`;
   return `<div class="jc-b${mine ? " me" : ""}${m.deleted_at ? " gone" : ""}" data-id="${m.id}"${canDel ? ' data-del="1"' : ""}>` +
     (showName ? `<div class="jc-who">${esc(nameOf(m.sender_id))}</div>` : "") + quote +
     photo + (m.body ? `<div class="jc-txt">${esc(m.body)}</div>` : "") +
@@ -396,14 +397,21 @@ function paintMsgs(toBottom) {
   loadRefs();
   if (toBottom || nearBottom) box.scrollTop = box.scrollHeight;
 }
+function imgTag(p) { return `<img src="${esc(C.urls[p])}" alt="" loading="lazy" decoding="async">`; }
 async function loadPhotos() {
-  for (const b of $$("#jc-msgs .jc-img")) {
-    const p = b.dataset.path;
-    if (C.urls[p]) { if (!b.firstChild) b.innerHTML = `<img src="${esc(C.urls[p])}" alt="">`; continue; }
-    try {
-      C.urls[p] = await J.photoUrl(p);
-      $$(`#jc-msgs .jc-img[data-path="${CSS.escape(p)}"]`).forEach((x) => { x.innerHTML = `<img src="${esc(C.urls[p])}" alt="">`; });
-    } catch (e) { /* leave the grey box */ }
+  // links last 6 hours; get new ones after 5
+  const fresh = (p) => C.urls[p] && Date.now() - (C.urlsAt[p] || 0) < 5 * 3600e3;
+  const boxes = $$("#jc-msgs .jc-img");
+  boxes.forEach((b) => { if (fresh(b.dataset.path) && !b.firstChild) b.innerHTML = imgTag(b.dataset.path); });
+  const want = [...new Set(boxes.map((b) => b.dataset.path))].filter((p) => !fresh(p));
+  if (!want.length) return;
+  try {
+    const got = await J.photoUrls(want);
+    for (const p of want) if (got[p]) { C.urls[p] = got[p]; C.urlsAt[p] = Date.now(); }
+  } catch (e) { /* leave the grey box */ }
+  for (const p of want) {
+    if (!C.urls[p]) continue;
+    $$(`#jc-msgs .jc-img[data-path="${CSS.escape(p)}"]`).forEach((x) => { x.innerHTML = imgTag(p); });
   }
 }
 function vidInner(key) {
@@ -456,16 +464,24 @@ function markReadSoon(ms = 600) {
   }, ms);
 }
 
-// Photos are shrunk on the phone before they go up
+// Photos go up full size. They're redrawn once on the phone so the location
+// and other hidden details saved in the file don't go with them.
+const MAX_PIXELS = 16000000;    // largest picture an iPhone can redraw (about 16 MP)
+const MAX_PHOTO = 25 * 1024 * 1024;
 async function shrink(file) {
+  if (file.type === "image/gif") return file;   // keep animated GIFs moving
   try {
     const img = await createImageBitmap(file);
-    const max = 1600, k = Math.min(1, max / Math.max(img.width, img.height));
+    const k = Math.min(1, Math.sqrt(MAX_PIXELS / (img.width * img.height)));
     const cv = document.createElement("canvas");
     cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
     cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
-    const blob = await new Promise((res) => cv.toBlob(res, "image/jpeg", 0.85));
-    return blob ? new File([blob], "photo.jpg", { type: "image/jpeg" }) : file;
+    if (img.close) img.close();
+    const toBlob = (type, q) => new Promise((res) => cv.toBlob(res, type, q));
+    let blob = file.type === "image/png" ? await toBlob("image/png") : null;   // screenshots stay sharp
+    if (!blob || blob.size > MAX_PHOTO) blob = await toBlob("image/jpeg", 0.92);
+    if (!blob) return file;
+    return new File([blob], blob.type === "image/png" ? "photo.png" : "photo.jpg", { type: blob.type });
   } catch (e) { return file; }
 }
 function paintPick() {

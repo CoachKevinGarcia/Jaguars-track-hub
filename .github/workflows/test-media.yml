@@ -1,0 +1,136 @@
+name: Test chat photos and videos on Cloudflare R2
+
+# Sends test photos and clips through the live "video" function with made-up
+# test accounts (a coach and an athlete), checks who can see them, checks a
+# big clip goes up in parts, then deletes the test accounts and files.
+# No chat messages are posted, so nobody gets a notification.
+on:
+  push:
+    branches: [track-hub-app]
+    paths: [".github/workflows/test-media.yml"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || 'a7c1a00da5b2af519dacf74c03a2f0ee' }}
+      PROJECT_REF: qgfiswvzgtnqpzxcryic
+      BUCKET: jaguars-video
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      AWS_DEFAULT_REGION: auto
+    steps:
+      - name: Test
+        run: |
+          set -uo pipefail
+          URL="https://$PROJECT_REF.supabase.co"
+          keys=$(curl -s -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$PROJECT_REF/api-keys?reveal=true")
+          ANON=$(echo "$keys" | jq -r '[.[] | select(.name=="anon")][0].api_key')
+          SRV=$(echo "$keys" | jq -r '[.[] | select(.name=="service_role")][0].api_key')
+          echo "::add-mask::$ANON"; echo "::add-mask::$SRV"
+          [ -n "$ANON" ] && [ "$ANON" != null ] && [ -n "$SRV" ] && [ "$SRV" != null ] || { echo "Couldn't read project keys"; exit 1; }
+          # R2 keys (same way setup-video works them out), for checks and cleanup
+          acct=$(echo "$CF_ACCOUNT" | tr -d '[:space:]')
+          kid=$(curl -s -H "Authorization: Bearer $CF_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$acct/tokens/verify" | jq -r '.result.id // empty')
+          [ -n "$kid" ] || kid=$(curl -s -H "Authorization: Bearer $CF_TOKEN" https://api.cloudflare.com/client/v4/user/tokens/verify | jq -r '.result.id // empty')
+          ksec=$(printf '%s' "$CF_TOKEN" | sha256sum | cut -d' ' -f1); echo "::add-mask::$ksec"
+          export AWS_ACCESS_KEY_ID="$kid" AWS_SECRET_ACCESS_KEY="$ksec"
+          EP="https://$acct.r2.cloudflarestorage.com"
+          s3() { aws s3api --endpoint-url "$EP" "$@"; }
+
+          R="zz$GITHUB_RUN_ID"; PW="Tp-$(openssl rand -hex 8)"
+          FAIL=0; USERS=(); PROFILES=(); ROOMS=(); KEYS=()
+          ok()  { echo "PASS  $1"; }
+          bad() { echo "FAIL  $1"; FAIL=1; }
+          login() { curl -s -X POST "$URL/auth/v1/token?grant_type=password" -H "apikey: $ANON" -H "Content-Type: application/json" -d "{\"email\":\"$1@jvhs-track.app\",\"password\":\"$2\"}"; }
+          adm()  { curl -s -X "$1" "$URL/$2" -H "apikey: $SRV" -H "Authorization: Bearer $SRV" -H "Content-Type: application/json" -H "Prefer: return=representation" ${3:+-d "$3"}; }
+          vf()   { curl -s -X POST "$URL/functions/v1/video" -H "apikey: $ANON" -H "Authorization: Bearer $2" -H "Content-Type: application/json" -d "$1"; }
+          vcode(){ curl -s -o /dev/null -w "%{http_code}" -X POST "$URL/functions/v1/video" -H "apikey: $ANON" -H "Authorization: Bearer $2" -H "Content-Type: application/json" -d "$1"; }
+          putf() { curl -s -o /dev/null -w "%{http_code}" -X PUT -H "Content-Type: $3" --data-binary "@$2" "$1"; }
+          cleanup() {
+            for p in "${PROFILES[@]}"; do adm DELETE "rest/v1/videos?uploader=eq.$p" >/dev/null; done
+            for k in "${KEYS[@]}"; do s3 delete-object --bucket "$BUCKET" --key "$k" >/dev/null 2>&1; done
+            for r in "${ROOMS[@]}"; do adm DELETE "rest/v1/chat_rooms?id=eq.$r" >/dev/null; done
+            for p in "${PROFILES[@]}"; do adm DELETE "rest/v1/profiles?id=eq.$p" >/dev/null; done
+            for u in "${USERS[@]}"; do adm DELETE "auth/v1/admin/users/$u" >/dev/null; done
+            left=0; for k in "${KEYS[@]}"; do s3 head-object --bucket "$BUCKET" --key "$k" >/dev/null 2>&1 && left=$((left+1)); done
+            echo "Cleanup: test files left = $left, test profiles left = $(adm GET "rest/v1/profiles?select=id&username=ilike.zz*$GITHUB_RUN_ID*" | jq length)"
+          }
+          trap cleanup EXIT
+          person() {  # username role -> "uid pid token"
+            local u p t
+            u=$(adm POST auth/v1/admin/users "{\"email\":\"$1@jvhs-track.app\",\"password\":\"$PW\",\"email_confirm\":true}" | jq -r '.id // empty')
+            p=$(adm POST rest/v1/profiles "{\"user_id\":\"$u\",\"username\":\"$1\",\"first_name\":\"Zz\",\"last_name\":\"$2\",\"role\":\"$2\"}" | jq -r '.[0].id // empty')
+            t=$(login "$1" "$PW" | jq -r '.access_token // empty')
+            echo "$u $p $t"
+          }
+
+          # ---- 0. test people and rooms
+          read C_UID C_PID C_TOK < <(person "$R.coach" coach); USERS+=("$C_UID"); PROFILES+=("$C_PID")
+          read A_UID A_PID A_TOK < <(person "$R.ath" athlete); USERS+=("$A_UID"); PROFILES+=("$A_PID")
+          [ -n "$C_TOK" ] && [ -n "$A_TOK" ] && ok "test coach and athlete signed in" || { bad "test people"; exit 1; }
+          TEAM=$(adm GET "rest/v1/chat_rooms?select=id&kind=eq.team" | jq -r '.[0].id // empty')
+          PRIV=$(adm POST rest/v1/chat_rooms "{\"kind\":\"group\",\"name\":\"zz test $R\",\"created_by\":\"$C_PID\"}" | jq -r '.[0].id // empty'); ROOMS+=("$PRIV")
+          adm POST rest/v1/chat_members "{\"room_id\":\"$PRIV\",\"profile_id\":\"$C_PID\"}" >/dev/null
+          [ -n "$TEAM" ] && [ -n "$PRIV" ] && ok "team chat found, coach-only test group made" || { bad "rooms"; exit 1; }
+          r=$(vf '{"action":"status"}' "$ANON"); [ "$(echo "$r" | jq -r .ready)" = true ] && ok "video function ready" || bad "status: $r"
+
+          # ---- 1. photos
+          head -c 3500000 /dev/urandom > photo.bin; PMD5=$(md5sum photo.bin | cut -d' ' -f1)
+          r=$(vf "{\"action\":\"photo_upload\",\"room\":\"$TEAM\",\"type\":\"image/jpeg\",\"size\":3500000}" "$A_TOK"); PK=$(echo "$r" | jq -r '.key // empty'); [ -n "$PK" ] && KEYS+=("$PK")
+          [[ "$PK" == p/$TEAM/*.jpg ]] && ok "athlete gets a photo link for team chat ($PK)" || bad "photo_upload: $r"
+          c=$(putf "$(echo "$r" | jq -r .url)" photo.bin image/jpeg); [ "$c" = 200 ] && ok "full-size photo (3.5 MB) uploaded" || bad "photo PUT HTTP $c"
+          u=$(vf "{\"action\":\"view\",\"keys\":[\"$PK\"]}" "$A_TOK" | jq -r --arg k "$PK" '.urls[$k] // empty')
+          [ -n "$u" ] && [ "$(curl -s "$u" | md5sum | cut -d' ' -f1)" = "$PMD5" ] && ok "athlete sees the photo, same bytes (not shrunk)" || bad "photo view"
+          t=$(s3 head-object --bucket "$BUCKET" --key "$PK" | jq -r .ContentType); [ "$t" = image/jpeg ] && ok "stored as image/jpeg" || bad "content type $t"
+          c=$(vcode "{\"action\":\"photo_upload\",\"room\":\"$PRIV\",\"type\":\"image/jpeg\",\"size\":1000}" "$A_TOK"); [ "$c" = 403 ] && ok "athlete can't post a photo in a chat they're not in" || bad "athlete private photo HTTP $c"
+          r=$(vf "{\"action\":\"photo_upload\",\"room\":\"$PRIV\",\"type\":\"image/png\",\"size\":2000}" "$C_TOK"); CK=$(echo "$r" | jq -r '.key // empty'); [ -n "$CK" ] && KEYS+=("$CK")
+          head -c 2000 /dev/urandom > small.bin; putf "$(echo "$r" | jq -r .url)" small.bin image/png >/dev/null
+          [ -z "$(vf "{\"action\":\"view\",\"keys\":[\"$CK\"]}" "$A_TOK" | jq -r --arg k "$CK" '.urls[$k] // empty')" ] && ok "athlete can't see a photo from a chat they're not in" || bad "athlete saw private photo"
+          [ -n "$(vf "{\"action\":\"view\",\"keys\":[\"$CK\"]}" "$C_TOK" | jq -r --arg k "$CK" '.urls[$k] // empty')" ] && ok "coach sees it" || bad "coach view private photo"
+          c=$(vcode "{\"action\":\"photo_upload\",\"room\":\"$TEAM\",\"type\":\"image/jpeg\",\"size\":30000000}" "$A_TOK"); [ "$c" = 413 ] && ok "photo over 25 MB refused" || bad "big photo HTTP $c"
+          c=$(vcode "{\"action\":\"photo_upload\",\"room\":\"$TEAM\",\"type\":\"application/pdf\",\"size\":1000}" "$A_TOK"); [ "$c" = 400 ] && ok "non-photo refused" || bad "pdf HTTP $c"
+          c=$(vcode "{\"action\":\"photo_remove\",\"keys\":[\"$PK\"]}" "$A_TOK"); [ "$c" = 403 ] && ok "athlete can't delete photos" || bad "athlete remove HTTP $c"
+          c=$(vcode "{\"action\":\"photo_remove\",\"keys\":[\"$PK\"]}" "$C_TOK"); [ "$c" = 403 ] && ok "assistant coach can't delete photos (head coach only)" || bad "coach remove HTTP $c"
+          curl -s -o /dev/null -w "%{http_code}" "$EP/$BUCKET/$PK" | grep -q 200 && bad "photo readable without a signed link" || ok "photo not readable without a signed link"
+          s3 get-bucket-lifecycle-configuration --bucket "$BUCKET" > life.json
+          jq -e '[.Rules[] | select(.Expiration) | .Filter.Prefix] | all(. == "v/")' life.json >/dev/null && ok "3-week delete rule only covers videos (v/), photos are kept" || bad "lifecycle: $(jq -c . life.json)"
+
+          # ---- 2. small clip: one upload
+          head -c 5000000 /dev/urandom > small.mp4
+          r=$(vf "{\"action\":\"upload\",\"room\":\"$TEAM\",\"type\":\"video/mp4\",\"size\":5000000}" "$A_TOK"); SK=$(echo "$r" | jq -r '.key // empty'); [ -n "$SK" ] && KEYS+=("$SK")
+          [ -n "$SK" ] && [ "$(echo "$r" | jq -r '.uploadId // empty')" = "" ] && ok "5 MB clip gets a single upload link" || bad "small upload: $r"
+          c=$(putf "$(echo "$r" | jq -r .url)" small.mp4 video/mp4); [ "$c" = 200 ] && ok "small clip uploaded" || bad "small PUT HTTP $c"
+
+          # ---- 3. big clip in parts (about a 6-minute 1080p60 clip)
+          BIG=560000000
+          head -c $BIG /dev/urandom > big.mp4; BMD5=$(md5sum big.mp4 | cut -d' ' -f1)
+          r=$(vf "{\"action\":\"upload\",\"room\":\"$TEAM\",\"type\":\"video/mp4\",\"size\":$BIG}" "$A_TOK"); BK=$(echo "$r" | jq -r '.key // empty'); [ -n "$BK" ] && KEYS+=("$BK")
+          UPID=$(echo "$r" | jq -r '.uploadId // empty'); PS=$(echo "$r" | jq -r '.partSize // 0'); N=$(echo "$r" | jq -r '.urls | length')
+          [ -n "$UPID" ] && [ "$N" = $(( (BIG + PS - 1) / PS )) ] && ok "560 MB clip gets $N part links of $((PS/1048576)) MB" || bad "big upload: $(echo "$r" | jq -c 'del(.urls)')"
+          echo "$r" | jq -r '.urls[]' > urls.txt
+          split -b "$PS" -d -a 3 big.mp4 part.
+          i=0; : > jobs.txt; while read -r u; do printf '%s %s\n' "$(printf 'part.%03d' $i)" "$u" >> jobs.txt; i=$((i+1)); done < urls.txt
+          start=$(date +%s)
+          cat jobs.txt | xargs -P 3 -L 1 sh -c 'c=$(curl -s -o /dev/null -w "%{http_code}" -X PUT -H "Content-Type:" --data-binary "@$0" "$1"); [ "$c" = 200 ] || echo "part $0 HTTP $c" >> partfail.txt'
+          [ ! -s partfail.txt ] && ok "all $N parts uploaded ($(( $(date +%s) - start )) s from GitHub's runner)" || bad "parts: $(cat partfail.txt)"
+          c=$(vcode "{\"action\":\"complete\",\"key\":\"$BK\",\"uploadId\":\"$UPID\",\"parts\":$N}" "$C_TOK"); [ "$c" = 403 ] && ok "someone else can't finish your upload" || bad "other complete HTTP $c"
+          r=$(vf "{\"action\":\"complete\",\"key\":\"$BK\",\"uploadId\":\"$UPID\",\"parts\":$N}" "$A_TOK"); [ "$(echo "$r" | jq -r .ok)" = true ] && ok "parts joined into one clip" || bad "complete: $r"
+          sz=$(s3 head-object --bucket "$BUCKET" --key "$BK" | jq -r .ContentLength); [ "$sz" = $BIG ] && ok "stored clip is $BIG bytes" || bad "stored size $sz"
+          u=$(vf "{\"action\":\"view\",\"keys\":[\"$BK\",\"$PK\"]}" "$A_TOK")
+          bu=$(echo "$u" | jq -r --arg k "$BK" '.urls[$k] // empty'); [ -n "$(echo "$u" | jq -r --arg k "$PK" '.urls[$k] // empty')" ] && ok "one view call gives links for videos and photos together" || bad "mixed view: $u"
+          [ -n "$bu" ] && [ "$(curl -s "$bu" | md5sum | cut -d' ' -f1)" = "$BMD5" ] && ok "downloaded clip matches what was sent" || bad "big clip download"
+          rows=$(adm GET "rest/v1/videos?select=size_bytes&key=eq.$BK" | jq -r '.[0].size_bytes'); [ "$rows" = $BIG ] && ok "clip size saved" || bad "row size $rows"
+
+          # ---- 4. limits and a cancelled big upload
+          c=$(vcode "{\"action\":\"upload\",\"room\":\"$TEAM\",\"type\":\"video/mp4\",\"size\":900000000}" "$A_TOK"); [ "$c" = 413 ] && ok "clip over 800 MB refused" || bad "900 MB HTTP $c"
+          r=$(vf "{\"action\":\"upload\",\"room\":\"$TEAM\",\"type\":\"video/mp4\",\"size\":40000000}" "$A_TOK"); XK=$(echo "$r" | jq -r '.key // empty'); XID=$(echo "$r" | jq -r '.uploadId // empty'); [ -n "$XK" ] && KEYS+=("$XK")
+          curl -s -o /dev/null -X PUT -H "Content-Type:" --data-binary @part.000 "$(echo "$r" | jq -r '.urls[0]')"
+          vf "{\"action\":\"cancel\",\"key\":\"$XK\",\"uploadId\":\"$XID\"}" "$A_TOK" >/dev/null
+          left=$(s3 list-multipart-uploads --bucket "$BUCKET" --prefix "$XK" | jq -r '[.Uploads // [] | .[]] | length')
+          [ "$left" = 0 ] && [ "$(adm GET "rest/v1/videos?select=key&key=eq.$XK" | jq length)" = 0 ] && ok "cancelled upload cleared (parts and daily count)" || bad "cancel left $left uploads"
+
+          echo; [ $FAIL = 0 ] && echo "ALL PASSED" || { echo "SOME FAILED"; exit 1; }
