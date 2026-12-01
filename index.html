@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-01.4";
+window.JAG_BUILD = "2026-12-01.5";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -704,7 +704,7 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
 #hub #v-guest .gbar{display:flex;justify-content:flex-end}
 #hub #v-guest .glogo{width:170px;aspect-ratio:360/149;margin:0 auto 14px;background:var(--on-navy);-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
 #hub #v-guest .hero{text-align:center}
-#hub #v-guest > .hero p{display:block;margin-top:4px}
+#hub #v-guest > .hero p{display:block!important;margin-top:4px}
 #hub #v-guest .hero p.ph{font-style:italic;opacity:.7}
 #hub #v-guest .gday{font-family:var(--display);font-weight:700;font-size:28px;letter-spacing:.03em;text-transform:uppercase;margin-top:6px;line-height:1.1}
 #hub #v-guest .gday small{display:block;font-family:var(--body);font-size:14.5px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--muted);margin-top:2px}
