@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-02.4";
+window.JAG_BUILD = "2026-12-02.5";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1731,7 +1731,7 @@ let CC = null, ccBusy = false, ccQ = "", ccMsg = "";
 async function loadCare(){ if (!(window.JAG && JAG.coachCare && JAG.me && !JAG.me.athlete)) return; ccBusy = true;
   try { CC = await JAG.coachCare(); } catch (x) { CC = null; } ccBusy = false; if (CC && curView === "coach") renderCoach(); }
 const ccName = c => (c.f + " " + c.l).trim();
-const ccBday = c => "Happy birthday, " + ccName(c) + "!";
+const ccBday = c => "It's " + ccName(c) + "'s birthday today. Happy birthday, " + (c.f || ccName(c)) + "!";
 function ccToday(){
   if (!CC) return [];
   const t = new Date(), md = String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0");
