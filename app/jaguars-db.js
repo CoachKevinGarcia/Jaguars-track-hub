@@ -553,6 +553,26 @@
     window.JAGGUEST.open(data || {}, { preview: true });
   };
 
+  /* ===================== coaches: emergency contacts and birthdays ===================== */
+  JAG.coachCare = async () => {
+    if (!JAG.me || JAG.me.athlete) return null;
+    const J = await LIB;
+    const mid = new Date(); mid.setHours(0, 0, 0, 0);
+    const [cl, ps, an] = await Promise.all([
+      J.sb.from("clearances").select("student_id, first_name, last_name, profile_id, birthdate, contacts"),
+      J.sb.from("profiles").select("id").eq("role", "athlete").eq("active", true),
+      J.sb.from("announcements").select("body").gte("created_at", mid.toISOString())
+    ]);
+    if (cl.error) throw cl.error;
+    const act = new Set((ps.data || []).map(p => p.id));
+    return { list: (cl.data || []).map(c => ({ sid: c.student_id, f: c.first_name || "", l: c.last_name || "", id: c.profile_id, team: !!c.profile_id && act.has(c.profile_id), b: c.birthdate || "", c: c.contacts || {} })),
+             ann: (an.data || []).map(a => a.body) };
+  };
+  JAG.announceBirthday = async body => {
+    const J = await LIB, end = new Date(); end.setHours(24, 0, 0, 0);
+    await J.postAnnouncement(body, end.toISOString(), false);
+  };
+
   /* ===================== head coach: dashboard data ===================== */
   JAG.headData = async () => {
     if (!JAG.me || !JAG.me.isHead) return null;

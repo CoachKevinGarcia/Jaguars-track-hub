@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-02.3";
+window.JAG_BUILD = "2026-12-02.4";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -699,6 +699,12 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom, 0px))}
 #hub .dbar{height:8px;border-radius:4px;background:var(--soft);overflow:hidden;margin-top:6px}
 #hub .dbar i{display:block;height:100%;background:var(--navy)}
 #hub .dco{padding:12px 0;border-top:1px solid var(--line)}
+#hub .eclist{max-height:420px;overflow:auto;margin-top:8px}
+#hub .ec{border-top:1px solid var(--line);padding:10px 0}
+#hub .ec summary{cursor:pointer;font-weight:600}
+#hub .ecp{padding:8px 0 0 12px}
+#hub .ecp small{display:block;color:var(--muted);font-size:13px}
+#hub .ecp a{display:block}
 #hub .dco .form{margin-top:8px}
 body.jag-guest{padding-bottom:0}
 body.jag-guest #hub{display:block!important}
@@ -1009,7 +1015,7 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
 </div>
 
 <nav id="nav" aria-label="Main"></nav>
-<script src="app/jaguars-db.js?v=11"></script>
+<script src="app/jaguars-db.js?v=12"></script>
 <script type="module" src="app/jaguars-chat.js?v=11"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1709,13 +1715,57 @@ function renderMe(){
 function renderCoach(){
   const el = $("#co-body"), pend = S.subs.filter(s => s.status !== "dismissed" && getA(s.a));
   let h = '<header class="top"><h1>Coach</h1><span>Shared by all coaches</span></header>' + acctBar() + (openEvs().length ? '<h4>Next up</h4>' + openEvs().map(ev => rsvpCard(ev)).join("") : '');
+  if (!CC && !ccBusy) loadCare();
+  h += ccBirthdays();
   h += '<section class="card"><h3>Approvals' + (pend.length ? " · " + pend.length : "") + '</h3>' + (pend.map(s => { const a = getA(s.a), b = best(a, s.ev), v = parseMark(s.ev, s.m), pr = b && (FIELD.has(s.ev) ? v > b.v : v < b.v);
     return '<div class="pend" data-id="' + esc(s.id) + '"><div class="li" style="padding:0;border:0;min-height:0"><span><b>' + esc(a.n) + '</b></span><span class="r">' + (s.d ? fmtD(parseD(s.d)) : "") + '</span></div><div>' + esc(evN(s.ev, a.s) || s.ev) + ' <b class="num">' + esc(s.m) + '</b>' + met(s.ev, s.m) + (pr ? ' <span class="chip">Would be a PR</span>' : '') + '<small style="display:block;color:var(--muted);font-size:13.5px">Best on record: ' + (b ? esc(b.d) : "none") + (s.note ? " · Note: " + esc(s.note) : "") + '</small></div>' +
       '<input type="text" class="fix" id="fix-' + esc(s.id) + '" value="' + esc(s.m) + '" aria-label="Corrected mark" hidden><div class="acts"><button class="btn ok small" type="button" data-act="approve">Approve</button><button class="btn ghost small" type="button" data-act="fix">Fix</button><button class="btn ghost small" type="button" data-act="dismiss">Dismiss</button></div></div>'; }).join("") || '<div class="status">Nothing waiting. Times an athlete submits show up here.</div>') + '</section>';
   h += '<h4>Coach tools</h4><div class="tiles">' + [["roll", "Roll call", "Take roll, import, print"], ["results", "Results", "Log marks and test days"], ["athletes", "Athletes", "Roster and athlete pages"], ["groups", "Groups + paces", "Sprint groups, distance paces"], ["postplan", "Post plan", ""], ["guestset", "Guest page", ""]].concat(window.JAG && JAG.me && JAG.me.isHead ? [["dash", "Dashboard", ""]] : []).map(t => '<a class="tile" href="#' + t[0] + '"><b>' + t[1] + '</b><span>' + t[2] + '</span></a>').join("") + '</div>';
+  h += ccContacts();
   h += '<section class="card"><h3>See it as an athlete</h3><p class="lede">Opens the app the way one athlete would see it. Anything you answer or submit there is saved under their name.</p><div class="form"><label>Athlete<select id="va-sel"><option value="">Choose an athlete</option>' + actives().map(a => '<option value="' + esc(a.id) + '">' + esc(a.n) + '</option>').join("") + '</select></label><button class="btn ghost" type="button" data-vaon="1">View as this athlete</button></div></section>';
   el.innerHTML = h; if (window.JAG && JAG.fillPending) JAG.fillPending(el); if (window.JAG && JAG.fillActivity) JAG.fillActivity(el); if (window.JAG && JAG.fillCoaches) JAG.fillCoaches(el);
 }
+
+/* ---------------- coaches: emergency contacts and birthdays ---------------- */
+let CC = null, ccBusy = false, ccQ = "", ccMsg = "";
+async function loadCare(){ if (!(window.JAG && JAG.coachCare && JAG.me && !JAG.me.athlete)) return; ccBusy = true;
+  try { CC = await JAG.coachCare(); } catch (x) { CC = null; } ccBusy = false; if (CC && curView === "coach") renderCoach(); }
+const ccName = c => (c.f + " " + c.l).trim();
+const ccBday = c => "Happy birthday, " + ccName(c) + "!";
+function ccToday(){
+  if (!CC) return [];
+  const t = new Date(), md = String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0");
+  const leap = new Date(t.getFullYear(), 1, 29).getMonth() === 1;
+  return CC.list.filter(c => c.team && c.b && (c.b.slice(5) === md || (!leap && md === "02-28" && c.b.slice(5) === "02-29"))).sort((x, y) => ccName(x).localeCompare(ccName(y)));
+}
+function ccBirthdays(){
+  const l = ccToday(); if (!l.length) return "";
+  return '<section class="card"><h3>Birthdays</h3>' + l.map(c => { const done = CC.ann.includes(ccBday(c));
+    return '<div class="li"><span>' + (getA(c.id) ? '<a href="#ath-' + esc(c.id) + '">' + esc(ccName(c)) + '</a>' : esc(ccName(c))) + '</span><span class="r"><button class="btn ghost small" type="button" data-ccbd="' + esc(c.sid) + '"' + (done ? " disabled" : "") + '>' + (done ? "Announced" : "Announce") + '</button></span></div>'; }).join("") +
+    (ccMsg ? '<div class="msg">' + esc(ccMsg) + '</div>' : '') + '</section>';
+}
+const CCWHO = [["parent1", "Parent 1"], ["parent2", "Parent 2"], ["emergency", "Emergency contact"]];
+function ccLine(lab, p){
+  if (!p) return "";
+  const nm = [p.first, p.last].filter(Boolean).join(" ") + (p.relationship ? " (" + p.relationship + ")" : ""), ph = p.mobile || p.phone || "", tel = String(ph).replace(/[^0-9+]/g, "");
+  return '<div class="ecp"><small>' + lab + '</small><div>' + esc(nm) + '</div>' + (ph ? '<a href="tel:' + esc(tel) + '">' + esc(ph) + '</a>' : '') + (p.email ? '<a href="mailto:' + esc(p.email) + '">' + esc(p.email) + '</a>' : '') + '</div>';
+}
+function ccContacts(){
+  if (!CC || !CC.list.length) return "";
+  const l = CC.list.slice().sort((x, y) => (x.l + " " + x.f).localeCompare(y.l + " " + y.f)), q = ccQ.trim().toLowerCase();
+  return '<section class="card"><h3>Emergency contacts</h3><div class="form"><input type="search" id="cc-q" value="' + esc(ccQ) + '" placeholder="Search" aria-label="Search"></div><div class="eclist">' +
+    l.map(c => '<details class="ec"' + (q && !ccName(c).toLowerCase().includes(q) ? " hidden" : "") + ' data-ecn="' + esc(ccName(c).toLowerCase()) + '"><summary>' + esc(c.l + (c.f ? ", " + c.f : "")) + '</summary>' + CCWHO.map(w => ccLine(w[1], c.c[w[0]])).join("") + '</details>').join("") + '</div></section>';
+}
+document.addEventListener("input", e => {
+  if (e.target.id !== "cc-q") return; ccQ = e.target.value; const q = ccQ.trim().toLowerCase();
+  $$("#co-body .ec").forEach(d => { d.hidden = !!q && !d.dataset.ecn.includes(q); });
+});
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-ccbd]"); if (!b || !CC) return; e.preventDefault();
+  const c = CC.list.find(x => x.sid === b.dataset.ccbd); if (!c) return; b.disabled = true;
+  try { await JAG.announceBirthday(ccBday(c)); CC.ann.push(ccBday(c)); ccMsg = ""; } catch (x) { ccMsg = "Couldn't post that."; b.disabled = false; }
+  if (curView === "coach") renderCoach();
+});
 
 /* ---------------- post plan (coach) ---------------- */
 function readPlan(txt){
