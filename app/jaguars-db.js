@@ -561,10 +561,11 @@
     if (error) throw error;
     const rows = ps || [];
     const { data: cl, error: ce } = await J.sb.from("clearances").select("profile_id, cleared, status, expires_on");
-    const today = new Date().toISOString().slice(0, 10), linked = {};
+    const today = new Date().toISOString().slice(0, 10), soon = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), linked = {};
     let unlinked = 0;
     (ce ? [] : cl || []).forEach(c => { if (!c.profile_id) { unlinked++; return; }
-      linked[c.profile_id] = { ok: !!c.cleared && !(c.expires_on && c.expires_on < today), s: c.status || "", x: c.expires_on || "" }; });
+      const ok = !!c.cleared && !(c.expires_on && c.expires_on < today);
+      linked[c.profile_id] = { ok, e: ok && (/expiring/i.test(c.status || "") || (!!c.expires_on && c.expires_on <= soon)), s: c.status || "", x: c.expires_on || "" }; });
     return {
       clear: { loaded: !ce, total: (cl || []).length, unlinked,
         athletes: rows.filter(p => p.role === "athlete").map(p => ({ id: p.id, n: ((p.first_name || "") + " " + (p.last_name || "")).trim() || p.username, c: linked[p.id] || null })) },

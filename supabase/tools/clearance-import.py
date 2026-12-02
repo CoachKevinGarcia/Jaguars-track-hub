@@ -7,19 +7,21 @@ Writes <out-dir>/clearances.key.enc and clearances.sql.enc for run-private-sql.y
 (mode=run, name=clearances). Student data never goes into the repo as plain text.
 --dry prints the column mapping and counts only (no names).
 Fields: sid, first, last, name, grade, gender, status, cleared, cleared_on, expires_on.
-Every column that isn't mapped is kept in details.
+Only the Sport column is kept besides these (in details); birthdates, parent and
+emergency contacts are left out. A student listed twice keeps their cleared row
+(or the one with the latest physical).
 """
 import csv, io, json, os, re, subprocess, sys, tempfile, base64, datetime
 
 ALIASES = {
-    "sid": ["studentid", "studentidnumber", "id", "idnumber", "studentnumber", "sid", "permid", "studentno", "localid"],
+    "sid": ["schoolstudentid", "studentid", "studentidnumber", "id", "idnumber", "studentnumber", "sid", "permid", "studentno", "localid"],
     "first": ["first", "firstname", "studentfirstname", "fname", "givenname"],
     "last": ["last", "lastname", "studentlastname", "lname", "surname"],
     "name": ["name", "student", "studentname", "fullname", "athlete", "athletename"],
     "grade": ["grade", "gradelevel", "gr", "grd", "class"],
     "gender": ["gender", "sex", "mf"],
     "status": ["status", "clearancestatus", "clearance", "athleticclearance", "eligibility", "eligibilitystatus", "cleared"],
-    "cleared_on": ["cleareddate", "clearancedate", "dateclearedon", "datecleared", "approveddate", "approvedon"],
+    "cleared_on": ["physicaldate", "cleareddate", "clearancedate", "dateclearedon", "datecleared", "approveddate", "approvedon"],
     "expires_on": ["expires", "expiration", "expirationdate", "expiresdate", "expireson", "physicalexpiration", "physicalexpires"],
 }
 
@@ -66,6 +68,8 @@ def norm_gender(v):
 def is_cleared(v):
     v = (v or "").strip().lower()
     if not v: return None
+    parts = [p.strip() for p in v.split(";")]
+    if "cleared" in parts: return not any("expired" in p for p in parts)
     if re.search(r"not|pending|incomplete|denied|expired|missing|in progress|waiting|\bno\b|review", v): return False
     if re.search(r"clear|approved|complete|yes|eligible|^y$|^true$", v): return True
     return None
@@ -87,17 +91,20 @@ def main():
         if f and f not in col: col[f] = i
     if "sid" not in col: raise SystemExit("No student ID column. Columns: " + ", ".join(head))
     get = lambda r, f: (r[col[f]] if f in col and col[f] < len(r) else "").strip()
-    vals, seen = [], set()
+    best = {}
     for r in rows:
-        sid = re.sub(r"\s+", "", get(r, "sid"))
-        if not sid or sid.lower() in seen: continue
-        seen.add(sid.lower())
+        sid = re.sub(r"\s+", "", get(r, "sid")).split("@")[0]
+        if not sid: continue
+        rank = (is_cleared(get(r, "status")) is True, norm_date(get(r, "cleared_on")) or "")
+        if sid.lower() not in best or rank > best[sid.lower()][0]: best[sid.lower()] = (rank, sid, r)
+    vals = []
+    for _, sid, r in best.values():
         first, last = get(r, "first"), get(r, "last")
         if not (first or last) and get(r, "name"):
             n = get(r, "name")
             if "," in n: last, first = [x.strip() for x in n.split(",", 1)]
             else: first, _, last = n.partition(" ")
-        details = {h: (r[i] if i < len(r) else "") for i, h in enumerate(head) if i not in col.values() and h}
+        details = {h: r[i] for i, h in enumerate(head) if key(h) == "sport" and i < len(r) and r[i]}
         st = get(r, "status")
         vals.append("(" + ", ".join([q(sid), q(first), q(last), q(norm_grade(get(r, "grade"))), q(norm_gender(get(r, "gender"))),
             q(st or None), q(is_cleared(st)), q(norm_date(get(r, "cleared_on"))), q(norm_date(get(r, "expires_on"))),

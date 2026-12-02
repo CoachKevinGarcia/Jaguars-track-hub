@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-02.2";
+window.JAG_BUILD = "2026-12-02.3";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1009,7 +1009,7 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
 </div>
 
 <nav id="nav" aria-label="Main"></nav>
-<script src="app/jaguars-db.js?v=10"></script>
+<script src="app/jaguars-db.js?v=11"></script>
 <script type="module" src="app/jaguars-chat.js?v=11"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1955,10 +1955,11 @@ function renderDash(){
   const wk = rollWeeks(dGrp);
   h += '<section class="card"><h3>Roll</h3><nav class="seg wrapseg" style="margin-top:12px">' + [["", "All"]].concat(DGRP.filter(g => g[1] !== "relays").map(g => [g[1], g[0]])).map(x => '<a href="#" data-dgrp="' + x[0] + '"' + (dGrp === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>').join("") + '</nav>' +
     wk.map(w => '<div class="li" style="display:block"><div style="display:flex;justify-content:space-between"><span>' + fmtD(w.m) + (w.days ? '<small style="display:inline;margin-left:8px">' + w.days + (w.days === 1 ? " day" : " days") + '</small>' : '') + '</span><b class="num">' + (w.pct == null ? "-" : w.pct + "%") + '</b></div>' + (w.pct == null ? '' : '<div class="dbar"><i style="width:' + w.pct + '%"></i></div>') + '</div>').join("") + '</section>';
-  if (HD && HD.clear && HD.clear.loaded) { const ca = HD.clear.athletes, ok = ca.filter(a => a.c && a.c.ok), no = ca.filter(a => a.c && !a.c.ok), none = ca.filter(a => !a.c),
-      need = no.concat(none).sort((x, y) => x.n.localeCompare(y.n));
-    h += '<section class="card"><h3>Clearances</h3><div class="stat3"><div><b>' + ok.length + '</b><span>Cleared</span></div><div><b>' + no.length + '</b><span>Not cleared</span></div><div><b>' + none.length + '</b><span>None on file</span></div></div>' +
-      (need.length ? '<div style="max-height:320px;overflow:auto">' + need.map(a => '<div class="li"><span>' + (getA(a.id) ? '<a href="#ath-' + esc(a.id) + '">' + esc(a.n) + '</a>' : esc(a.n)) + '</span><span class="r" style="color:var(--muted);font-size:14px">' + esc(a.c ? (a.c.s || "Not cleared") : "None on file") + '</span></div>').join("") + '</div>' : '') +
+  if (HD && HD.clear && HD.clear.loaded) { const ca = HD.clear.athletes, ok = ca.filter(a => a.c && a.c.ok && !a.c.e), ex = ca.filter(a => a.c && a.c.e), no = ca.filter(a => a.c && !a.c.ok), none = ca.filter(a => !a.c),
+      need = no.concat(ex, none).sort((x, y) => x.n.localeCompare(y.n));
+    h += '<section class="card"><h3>Clearances</h3><div class="stat3"><div><b>' + ok.length + '</b><span>Cleared</span></div><div><b>' + ex.length + '</b><span>Expiring</span></div><div><b>' + no.length + '</b><span>Not cleared</span></div></div>' +
+      '<div class="li"><span>None on file</span><span class="r"><b>' + none.length + '</b></span></div>' +
+      (need.length ? '<div style="max-height:320px;overflow:auto">' + need.map(a => '<div class="li"><span>' + (getA(a.id) ? '<a href="#ath-' + esc(a.id) + '">' + esc(a.n) + '</a>' : esc(a.n)) + '</span><span class="r" style="color:var(--muted);font-size:14px">' + esc(a.c ? (a.c.e && a.c.x ? "Expires " + fmtD(parseD(a.c.x)) : (a.c.s || "Not cleared")) : "None on file") + '</span></div>').join("") + '</div>' : '') +
       '<div class="li"><span>Not on the team yet</span><span class="r"><b>' + HD.clear.unlinked + '</b></span></div></section>'; }
   if (HD) h += '<section class="card"><h3>Coaches</h3>' + HD.coaches.slice().sort((x, y) => (y.head - x.head) || x.u.localeCompare(y.u)).map(c => {
     const keys = c.groups.map(g => (DGRP.find(x => x[0].toLowerCase() === String(g).toLowerCase()) || [])[1]).filter(Boolean);
