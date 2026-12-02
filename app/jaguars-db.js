@@ -169,7 +169,9 @@
   /* ===================== after sign-in ===================== */
   function start(J, me) {
     const sb = J.sb;
-    JAG.me = { id: me.id, username: me.username, role: me.role, isHead: !!me.is_head_coach, athlete: me.role !== "coach" };
+    const GK = { sprints: "sprint", sprint: "sprint", distance: "distance", jumps: "jumps", hurdles: "hurdles", throws: "throws", relays: "relays" };
+    JAG.me = { id: me.id, username: me.username, role: me.role, isHead: !!me.is_head_coach, athlete: me.role !== "coach",
+      groups: (me.groups || []).map(g => GK[String(g).toLowerCase()]).filter(Boolean), main: (me.extra && me.extra.main) || null };
     JAG.signOut = async () => { try { await J.signOut(); } catch (_) {} location.hash = ""; location.reload(); };
     JAG.changePassword = async () => {
       const p = prompt("New password (at least 8 characters)"); if (p == null) return;
@@ -540,6 +542,33 @@
         if (!sec.querySelector(".jag-req")) sec.remove();
       } catch (x) { b.disabled = false; alert(x.message); }
     };
+  };
+
+  /* ===================== coach: preview the guest page ===================== */
+  JAG.viewGuest = async () => {
+    if (!JAG.me || JAG.me.athlete || !window.JAGGUEST) return;
+    const J = await LIB;
+    const { data, error } = await J.sb.rpc("guest_view");
+    if (error) throw error;
+    window.JAGGUEST.open(data || {}, { preview: true });
+  };
+
+  /* ===================== head coach: dashboard data ===================== */
+  JAG.headData = async () => {
+    if (!JAG.me || !JAG.me.isHead) return null;
+    const J = await LIB;
+    const { data: ps, error } = await J.sb.from("profiles").select("id, username, first_name, last_name, role, is_head_coach, groups, user_id, extra").eq("active", true);
+    if (error) throw error;
+    const rows = ps || [];
+    return {
+      noAccount: rows.filter(p => p.role === "athlete" && !p.user_id).map(p => ({ id: p.id, n: ((p.first_name || "") + " " + (p.last_name || "")).trim() || p.username })),
+      coaches: rows.filter(p => p.role === "coach").map(p => ({ id: p.id, u: p.username, head: !!p.is_head_coach, setUp: !!p.user_id, groups: p.groups || [], main: (p.extra && p.extra.main) || "" }))
+    };
+  };
+  JAG.setCoachGroups = async (id, groups, main) => {
+    const J = await LIB;
+    const { error } = await J.sb.rpc("set_coach_groups", { p: id, g: groups, main: main || "" });
+    if (error) throw error;
   };
 
   /* ===================== hand the tools to the app ===================== */

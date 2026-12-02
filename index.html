@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-01.5";
+window.JAG_BUILD = "2026-12-02.1";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -696,6 +696,10 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom, 0px))}
 #v-roll .toast{bottom:calc(150px + env(safe-area-inset-bottom, 0px))}
 #v-builder .confirm{bottom:calc(62px + env(safe-area-inset-bottom, 0px));z-index:45;padding-bottom:14px}
 #v-builder .toast{bottom:calc(80px + env(safe-area-inset-bottom, 0px))}
+#hub .dbar{height:8px;border-radius:4px;background:var(--soft);overflow:hidden;margin-top:6px}
+#hub .dbar i{display:block;height:100%;background:var(--navy)}
+#hub .dco{padding:12px 0;border-top:1px solid var(--line)}
+#hub .dco .form{margin-top:8px}
 body.jag-guest{padding-bottom:0}
 body.jag-guest #hub{display:block!important}
 body.jag-guest #hub .view:not(#v-guest),body.jag-guest #nav,body.jag-guest #v-roll{display:none!important}
@@ -903,6 +907,12 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
 
 <section class="view" id="v-guest" hidden></section>
 
+<section class="view" id="v-dash" hidden>
+  <a class="back" href="#coach">&lsaquo; Coach</a>
+  <header class="top"><h1>Dashboard</h1><span></span></header>
+  <div id="dash-body" class="pane"></div>
+</section>
+
 <section class="view" id="v-guestset" hidden>
   <a class="back" href="#coach">&lsaquo; Coach</a>
   <header class="top"><h1>Guest page</h1><span></span></header>
@@ -999,7 +1009,7 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
 </div>
 
 <nav id="nav" aria-label="Main"></nav>
-<script src="app/jaguars-db.js?v=8"></script>
+<script src="app/jaguars-db.js?v=9"></script>
 <script type="module" src="app/jaguars-chat.js?v=11"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1351,7 +1361,7 @@ function renderRelays(){
 
 /* ---------------- render + data wiring ---------------- */
 let raf = 0;
-function renderData(){ if (raf) return; raf = requestAnimationFrame(() => { raf = 0; renderSprintGroups(); renderDistance(); renderJumpers(); renderAthletes(); renderResults(); renderSheet(); renderRelays(); renderAthletePage(); const f = document.activeElement, busy = f && /^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName) && f.closest("#v-today,#v-sched,#v-event,#v-ranks,#v-me,#v-coach,#v-guestset"); if (!busy) renderCur(); renderNav(); }); }
+function renderData(){ if (raf) return; raf = requestAnimationFrame(() => { raf = 0; renderSprintGroups(); renderDistance(); renderJumpers(); renderAthletes(); renderResults(); renderSheet(); renderRelays(); renderAthletePage(); const f = document.activeElement, busy = f && /^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName) && f.closest("#v-today,#v-sched,#v-event,#v-ranks,#v-me,#v-coach,#v-guestset,#v-dash"); if (!busy) renderCur(); renderNav(); }); }
 function initData(){
   if (!window.claude || !window.claude.use) { S.err = "none"; renderData(); return; }
   const timer = setTimeout(() => { if (!S.loaded) { S.slow = true; renderData(); } }, 10000);
@@ -1412,6 +1422,9 @@ let viewAs = null;
 const ATHU = () => window.JAG && JAG.me && JAG.me.athlete ? JAG.me.id : null;
 const acctBar = () => window.JAG && JAG.me ? '<div class="mockbar">Signed in as <b>' + esc(JAG.me.username) + '</b>. <button class="btn ghost small" type="button" data-jagout="1">Sign out</button> <button class="btn ghost small" type="button" data-jagpw="1">Change password</button></div>' : '';
 let landed = false;
+let coachLanded = false;
+function landCoach(){ const m = window.JAG && JAG.me; if (coachLanded || !m || m.athlete || !m.username) return; coachLanded = true; const k = G[m.main] ? m.main : (m.groups || []).find(g => G[g]); if (k) tdGroup = k; }
+const coachMine = k => !viewAs && window.JAG && JAG.me && !JAG.me.athlete && (JAG.me.groups || []).includes(k);
 function landAthlete(){ const id = ATHU(); if (!id) return; viewAs = id; const a = getA(id); if (a && !landed) { landed = true; tdGroup = landGroup(a); rkSex = a.s; } }
 const me = () => viewAs ? getA(viewAs) : null;
 const mondayOf = d => { const m = new Date(d); m.setDate(m.getDate() - m.getDay() + 1); return m; };
@@ -1559,7 +1572,7 @@ function landGroup(a){ const home = homeGroup(a), order = [home].concat(GROUPS.m
 let tdGroup = "sprint"; try { const g0 = localStorage.getItem("jag.grp"); if (G[g0]) tdGroup = g0; } catch (e) {}
 function renderToday(){
   const a = me(), g = G[tdGroup];
-  $("#td-seg").innerHTML = ["sprint", "distance", "jumps", "hurdles", "relays", "throws"].map(k => GROUPS.find(g => g[0] === k)).filter(Boolean).map(g => '<a href="#" data-g="' + g[0] + '"' + (a && inGrp(g[0])(a) ? ' class="mine"' : '') + (g[0] === tdGroup ? ' aria-current="page"' : '') + '>' + g[1] + '</a>').join("");
+  $("#td-seg").innerHTML = ["sprint", "distance", "jumps", "hurdles", "relays", "throws"].map(k => GROUPS.find(g => g[0] === k)).filter(Boolean).map(g => '<a href="#" data-g="' + g[0] + '"' + ((a ? inGrp(g[0])(a) : coachMine(g[0])) ? ' class="mine"' : '') + (g[0] === tdGroup ? ' aria-current="page"' : '') + '>' + g[1] + '</a>').join("");
   const mine = a && homeGroup(a) === tdGroup, sgi = mine && tdGroup === "sprint" ? sprintGroup(a) : null;
   const tl = $("#toplogo"); if (tl && !tl.dataset.on) { tl.dataset.on = "1"; const u = "url(" + LOGO_W + ")"; tl.style.webkitMaskImage = u; tl.style.maskImage = u; }
   $("#td-hero").innerHTML = (g.lead.indexOf(" and ") > 0 ? "Lead coaches: <b>" : "Lead coach: <b>") + g.lead + '</b>' + (sgi != null ? " · " + SG[sgi].n + " group" : "");
@@ -1699,7 +1712,7 @@ function renderCoach(){
   h += '<section class="card"><h3>Approvals' + (pend.length ? " · " + pend.length : "") + '</h3>' + (pend.map(s => { const a = getA(s.a), b = best(a, s.ev), v = parseMark(s.ev, s.m), pr = b && (FIELD.has(s.ev) ? v > b.v : v < b.v);
     return '<div class="pend" data-id="' + esc(s.id) + '"><div class="li" style="padding:0;border:0;min-height:0"><span><b>' + esc(a.n) + '</b></span><span class="r">' + (s.d ? fmtD(parseD(s.d)) : "") + '</span></div><div>' + esc(evN(s.ev, a.s) || s.ev) + ' <b class="num">' + esc(s.m) + '</b>' + met(s.ev, s.m) + (pr ? ' <span class="chip">Would be a PR</span>' : '') + '<small style="display:block;color:var(--muted);font-size:13.5px">Best on record: ' + (b ? esc(b.d) : "none") + (s.note ? " · Note: " + esc(s.note) : "") + '</small></div>' +
       '<input type="text" class="fix" id="fix-' + esc(s.id) + '" value="' + esc(s.m) + '" aria-label="Corrected mark" hidden><div class="acts"><button class="btn ok small" type="button" data-act="approve">Approve</button><button class="btn ghost small" type="button" data-act="fix">Fix</button><button class="btn ghost small" type="button" data-act="dismiss">Dismiss</button></div></div>'; }).join("") || '<div class="status">Nothing waiting. Times an athlete submits show up here.</div>') + '</section>';
-  h += '<h4>Coach tools</h4><div class="tiles">' + [["roll", "Roll call", "Take roll, import, print"], ["results", "Results", "Log marks and test days"], ["athletes", "Athletes", "Roster and athlete pages"], ["groups", "Groups + paces", "Sprint groups, distance paces"], ["postplan", "Post plan", ""], ["guestset", "Guest page", ""]].map(t => '<a class="tile" href="#' + t[0] + '"><b>' + t[1] + '</b><span>' + t[2] + '</span></a>').join("") + '</div>';
+  h += '<h4>Coach tools</h4><div class="tiles">' + [["roll", "Roll call", "Take roll, import, print"], ["results", "Results", "Log marks and test days"], ["athletes", "Athletes", "Roster and athlete pages"], ["groups", "Groups + paces", "Sprint groups, distance paces"], ["postplan", "Post plan", ""], ["guestset", "Guest page", ""]].concat(window.JAG && JAG.me && JAG.me.isHead ? [["dash", "Dashboard", ""]] : []).map(t => '<a class="tile" href="#' + t[0] + '"><b>' + t[1] + '</b><span>' + t[2] + '</span></a>').join("") + '</div>';
   h += '<section class="card"><h3>See it as an athlete</h3><p class="lede">Opens the app the way one athlete would see it. Anything you answer or submit there is saved under their name.</p><div class="form"><label>Athlete<select id="va-sel"><option value="">Choose an athlete</option>' + actives().map(a => '<option value="' + esc(a.id) + '">' + esc(a.n) + '</option>').join("") + '</select></label><button class="btn ghost" type="button" data-vaon="1">View as this athlete</button></div></section>';
   el.innerHTML = h; if (window.JAG && JAG.fillPending) JAG.fillPending(el); if (window.JAG && JAG.fillActivity) JAG.fillActivity(el); if (window.JAG && JAG.fillCoaches) JAG.fillCoaches(el);
 }
@@ -1719,6 +1732,8 @@ document.addEventListener("click", async e => {
   const m = $("#pp-msg"), b = $("#pp-post"), p = readPlan($("#pp-text").value); m.className = "msg";
   if (!p) { m.textContent = "That paste isn't a plan."; return; }
   if (!DB || ATHU()) { m.textContent = "Couldn't post that."; return; }
+  const pg = p.id.split("-")[0], mine = window.JAG && JAG.me ? (JAG.me.isHead ? GROUPS.map(x => x[0]) : JAG.me.groups || []) : [];
+  if (!mine.includes(pg)) { m.textContent = "You can only post plans for " + (mine.length ? mine.map(k => G[k].name).join(", ") : "your groups") + "."; return; }
   b.disabled = true; m.textContent = "";
   try { await DB.doc("plans/" + p.id).set(p.data); const g = GROUPS.find(x => x[0] === p.id.split("-")[0]), end = new Date(p.mon); end.setDate(end.getDate() + 5);
     m.className = "msg ok"; m.textContent = "Posted: " + g[1] + ", " + fmtD(p.mon) + " to " + fmtD(end); $("#pp-text").value = ""; }
@@ -1733,7 +1748,7 @@ let curView = "today", curSec = "today";
 function renderNav(){ const last = viewAs ? "me" : "coach", np = S.subs.filter(s => s.status !== "dismissed").length;
   const cu = window.JagChat ? JagChat.unread() : 0; $("#nav").innerHTML = ["today", "sched", "ranks", last, "chat"].map(k => '<a href="#' + k + '"' + (k === curSec || (curSec === "coach" && k === "me") || (curSec === "me" && k === "coach") ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[k] + '</svg><span>' + LABEL[k] + '</span>' + (k === "coach" && np ? '<span class="badge">' + np + '</span>' : '') + (k === "chat" && cu ? '<span class="badge">' + (cu > 99 ? "99+" : cu) + '</span>' : '') + '</a>').join(""); }
 window.JAGHUB = { renderNav: () => renderNav() };
-const TOPV = ["today", "sched", "ranks", "coach", "me"], SUBV = ["athletes", "results", "groups", "history", "postplan", "guestset"], EMB = ["roll"];
+const TOPV = ["today", "sched", "ranks", "coach", "me"], SUBV = ["athletes", "results", "groups", "history", "postplan", "guestset", "dash"], EMB = ["roll"];
 function fitDay(){ fitObs.disconnect();
   $$(".card.rsv.practice .rs-head.daycard > b").forEach(b => { const dy = b.querySelector(".dyf"); if (!dy) return;
     dy.textContent = dy.dataset.f; b.style.fontSize = ""; b.style.display = "block"; b.style.whiteSpace = "nowrap";
@@ -1749,9 +1764,9 @@ let fitT = 0; const fitSoon = () => { cancelAnimationFrame(fitT); fitT = request
 const fitRoot = document.getElementById("hub") || document.body, fitOpt = { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] }, fitObs = new MutationObserver(fitSoon); fitObs.observe(fitRoot, fitOpt);
 window.addEventListener("resize", fitSoon);
 try { document.fonts.ready.then(fitSoon); document.fonts.addEventListener("loadingdone", fitSoon); } catch (e) {}
-function renderCur(){ if (curView === "today" || curView === "history") renderToday(); else if (curView === "sched") renderSchedule(); else if (curView === "ranks") renderRanks(); else if (curView === "coach") renderCoach(); else if (curView === "me") renderMe(); else if (curView === "event") renderEvent(); else if (curView === "mate") renderMate(); else if (curView === "guestset") renderGuestSet(); }
+function renderCur(){ if (curView === "today" || curView === "history") renderToday(); else if (curView === "sched") renderSchedule(); else if (curView === "ranks") renderRanks(); else if (curView === "coach") renderCoach(); else if (curView === "me") renderMe(); else if (curView === "event") renderEvent(); else if (curView === "mate") renderMate(); else if (curView === "guestset") renderGuestSet(); else if (curView === "dash") renderDash(); }
 function show(name){
-  name = name || "today"; if (ATHU()) { landAthlete(); if (name === "coach" || name === "athletes" || name === "results" || name === "groups" || name === "postplan" || name === "guestset" || name.indexOf("ath-") === 0 || EMB.some(e => name === e || name.indexOf(e + "-") === 0)) name = "me"; }
+  name = name || "today"; if (!ATHU()) landCoach(); if (ATHU()) { landAthlete(); if (name === "coach" || name === "athletes" || name === "results" || name === "groups" || name === "postplan" || name === "guestset" || name === "dash" || name.indexOf("ath-") === 0 || EMB.some(e => name === e || name.indexOf(e + "-") === 0)) name = "me"; }
   if (name !== "chat" && name.indexOf("chat-") !== 0 && window.JagChat) JagChat.hide();
   rsEdit = rsChange = clrAsk = null; subFlash = ""; const prevView = curView; if (curView === "ranks" && name.indexOf("tm-") === 0) rkY = window.scrollY;
   const emb = EMB.find(e => name === e || name.indexOf(e + "-") === 0), embEl = emb && document.getElementById("v-" + emb);
@@ -1764,6 +1779,7 @@ function show(name){
   else if (name.indexOf("ath-") === 0) { v = "athlete"; curAth = name.slice(4); $("#ap-msg").textContent = ""; renderAthletePage(); }
   else if (name === "chat" || name.indexOf("chat-") === 0) v = "chat";
   else if (TOPV.includes(name) || SUBV.includes(name)) v = name;
+  if (v === "dash" && !(window.JAG && JAG.me && JAG.me.isHead)) v = "coach"; else if (v === "dash" && prevView !== "dash") loadDash();
   if (v === "me" && !viewAs) v = "coach"; if (v === "coach" && viewAs) v = "me";
   curView = v; curSec = v === "chat" ? "chat" : v === "event" ? "sched" : v === "history" ? "today" : v === "mate" ? "ranks" : (v === "today" || v === "sched" || v === "ranks") ? v : viewAs ? "me" : "coach";
   $$(".view").forEach(s => { s.hidden = s.id !== "v-" + v; });
@@ -1825,7 +1841,7 @@ document.addEventListener("toggle", e => { const d = e.target; if (d && d.matche
 /* ---------------- guest view (no account; data from guest_view only) ---------------- */
 const GLINKS = [["Instagram", "https://www.instagram.com/jvhs_trackandfield/"], ["Linktree", "https://linktr.ee/coachgarcia.kevin"]];
 const GKIND = {practice: "Practice day", meeting: "Meeting day", meet: "Meet day", off: "No practice"};
-let GV = null, gSex = "W", gTab = 0, gEv = 0, gTm = "A";
+let GV = null, gSex = "W", gTab = 0, gEv = 0, gTm = "A", gPrev = false;
 const gDay = () => (GV && /^\d{4}-\d\d-\d\d$/.test(GV.d || "") ? GV.d : iso(TODAY));
 const gMeetOn = d => MEETS.find(m => m[3] !== "key" && d >= m[0] && d <= (m[4] || m[0]));
 function gKind(){
@@ -1860,7 +1876,7 @@ function gRecords(){
 function renderGuest(){
   const el = $("#v-guest"); if (!el || !GV) return;
   const d = gDay(), dt = parseD(d), k = gKind(), mt = k === "meet" ? gMeetOn(d) : null;
-  let h = '<div class="gbar"><button class="btn ghost small" type="button" data-gsignin="1">Sign in</button></div>';
+  let h = '<div class="gbar">' + (gPrev ? '<button class="btn ghost small" type="button" data-gback="1">Back</button>' : '<button class="btn ghost small" type="button" data-gsignin="1">Sign in</button>') + '</div>';
   h += '<section class="hero"><div class="glogo" role="img" aria-label="Jaguars"></div><div class="eyebrow">Jurupa Valley High School</div><h2>Jaguars Track &amp; Field</h2>' + (GV.line ? '<p>' + esc(GV.line) + '</p>' : '<p class="ph">[Your line here]</p>') + '</section>';
   h += '<section class="card"><h3>Today</h3><div class="gday">' + GKIND[k] + '<small>' + DOWF[dt.getDay()] + ", " + fmtD(dt) + (mt ? " · " + esc(mt[1]) : "") + '</small></div></section>';
   const news = Array.isArray(GV.news) ? GV.news : [];
@@ -1871,16 +1887,18 @@ function renderGuest(){
   h += gRecords();
   const staff = Array.isArray(GV.staff) ? GV.staff : [];
   if (staff.length) h += '<section class="card"><h3>Coaches</h3>' + staff.map(c => '<div class="li"><span>' + esc(([c.first, c.last].filter(Boolean).join(" ").trim()) || c.u || "") + '</span></div>').join("") + '</section>';
-  h += '<section class="card"><h3>Join</h3><div class="glinks"><button class="btn" type="button" data-gjoin="1">Create account</button></div></section>';
+  h += '<section class="card"><h3>Join</h3><div class="glinks"><button class="btn" type="button" data-gjoin="1"' + (gPrev ? ' disabled' : '') + '>Create account</button></div></section>';
   h += '<section class="card"><h3>Links</h3><div class="glinks">' + GLINKS.map(l => '<a class="btn ghost" href="' + l[1] + '" target="_blank" rel="noopener">' + l[0] + '</a>').join("") + '</div></section>';
   el.innerHTML = h;
   const lg = $(".glogo", el); if (lg) { const u = "url(" + LOGO_W + ")"; lg.style.webkitMaskImage = u; lg.style.maskImage = u; }
 }
-window.JAGGUEST = { open(data){ GV = data || {}; gEv = 0; document.body.classList.add("jag-guest"); renderGuest(); window.scrollTo(0, 0); } };
+window.JAGGUEST = { open(data, o){ GV = data || {}; gEv = 0; gPrev = !!(o && o.preview); document.body.classList.add("jag-guest"); renderGuest(); window.scrollTo(0, 0); } };
 document.addEventListener("click", e => {
   if (!document.body.classList.contains("jag-guest")) return;
-  const t = e.target, x = t.closest("[data-gsex],[data-gtab],[data-gtm],[data-gsignin],[data-gjoin]"); if (!x) return;
+  const t = e.target, x = t.closest("[data-gsex],[data-gtab],[data-gtm],[data-gsignin],[data-gjoin],[data-gback]"); if (!x) return;
   e.preventDefault();
+  if (x.dataset.gback) { gPrev = false; document.body.classList.remove("jag-guest"); go("guestset"); return; }
+  if (gPrev && (x.dataset.gjoin || x.dataset.gsignin)) return;
   if (x.dataset.gsex) { gSex = x.dataset.gsex; gEv = 0; }
   else if (x.dataset.gtab) gTab = +x.dataset.gtab;
   else if (x.dataset.gtm) gTm = x.dataset.gtm;
@@ -1894,10 +1912,12 @@ let gsMsg = "";
 function renderGuestSet(){
   const el = $("#gs-body"); if (!el) return;
   const t = iso(TODAY), cur = S.gToday && S.gToday.d === t && GKIND[S.gToday.kind] ? S.gToday.kind : "";
-  el.innerHTML = '<section class="card"><h3>Today</h3><nav class="seg wrapseg" style="margin-top:12px">' + [["", "Auto"]].concat(Object.entries(GKIND)).map(x => '<a href="#" data-gsk="' + x[0] + '"' + (cur === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>').join("") + '</nav></section>' +
+  el.innerHTML = '<button class="btn" type="button" id="gs-view" style="width:100%">View as guest</button>' +
+    '<section class="card"><h3>Today</h3><nav class="seg wrapseg" style="margin-top:12px">' + [["", "Auto"]].concat(Object.entries(GKIND)).map(x => '<a href="#" data-gsk="' + x[0] + '"' + (cur === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>').join("") + '</nav></section>' +
     '<section class="card"><h3>Landing line</h3><div class="form"><input type="text" id="gs-line" maxlength="140" aria-label="Landing line" value="' + esc((S.gSite && S.gSite.line) || "") + '"><button class="btn" type="button" id="gs-save">Save</button><div class="msg" id="gs-msg">' + esc(gsMsg) + '</div></div></section>';
 }
 document.addEventListener("click", async e => {
+  const gv = e.target.closest("#gs-view"); if (gv) { e.preventDefault(); gv.disabled = true; try { await JAG.viewGuest(); } catch (x) { gsMsg = "Couldn't open the guest page."; renderGuestSet(); } gv.disabled = false; return; }
   const k = e.target.closest("[data-gsk]"), sv = e.target.closest("#gs-save"); if (!k && !sv) return;
   e.preventDefault(); if (!DB) return;
   try {
@@ -1905,6 +1925,51 @@ document.addEventListener("click", async e => {
     else { const line = $("#gs-line").value.trim(); const nx = Object.assign({}, S.gSite || {}, {line}); await DB.doc("guest/site").set(nx); S.gSite = nx; gsMsg = "Saved."; }
   } catch (x) { gsMsg = "Couldn't save that."; }
   renderGuestSet();
+});
+
+
+/* ---------------- head coach dashboard ---------------- */
+const DGRP = [["Sprints", "sprint"], ["Distance", "distance"], ["Jumps", "jumps"], ["Hurdles", "hurdles"], ["Throws", "throws"], ["Relays", "relays"]];
+let HD = null, hdErr = "", dGrp = "", dMsg = {};
+async function loadDash(){ if (!(window.JAG && JAG.headData)) return; try { HD = await JAG.headData(); hdErr = ""; } catch (x) { hdErr = "Couldn't load accounts."; } if (curView === "dash") renderDash(); }
+function rollWeeks(k){
+  const ppl = new Set(actives(k ? a => (a.grp || []).includes(k) : null).map(a => a.id)), mon0 = mondayOf(TODAY), out = [];
+  for (let w = 0; w < 6; w++) {
+    const m = new Date(mon0); m.setDate(m.getDate() - 7 * w); const e = new Date(m); e.setDate(e.getDate() + 6); const a0 = iso(m), a1 = iso(e);
+    let att = 0, cnt = 0, days = 0;
+    Object.keys(S.att).forEach(d => { if (d < a0 || d > a1) return; const D = S.att[d] || {}; if (D.type === "off") return; const mk = D.marks || {}; let any = false;
+      Object.keys(mk).forEach(id => { if (!ppl.has(id)) return; const v = mk[id]; if (v === "P" || v === "L" || v === "C") { att++; cnt++; any = true; } else if (v === "A") { cnt++; any = true; } }); if (any) days++; });
+    out.push({m, days, pct: cnt ? Math.round(att / cnt * 100) : null});
+  }
+  return out;
+}
+function renderDash(){
+  const el = $("#dash-body"); if (!el) return;
+  const all = actives();
+  let h = '<section class="card"><h3>Athletes</h3><div class="stat3"><div><b>' + all.length + '</b><span>Total</span></div><div><b>' + all.filter(a => a.s === "W").length + '</b><span>Girls</span></div><div><b>' + all.filter(a => a.s === "M").length + '</b><span>Boys</span></div></div>' +
+    DGRP.filter(g => g[1] !== "relays").map(g => '<div class="li"><span>' + g[0] + '</span><span class="r"><b>' + all.filter(a => (a.grp || []).includes(g[1])).length + '</b></span></div>').join("") +
+    (all.some(a => !(a.grp || []).length) ? '<div class="li"><span>No group</span><span class="r"><b>' + all.filter(a => !(a.grp || []).length).length + '</b></span></div>' : '') + '</section>';
+  const na = HD ? HD.noAccount.slice().sort((x, y) => x.n.localeCompare(y.n)) : null;
+  h += '<section class="card"><h3>No account yet' + (na ? " · " + na.length : "") + '</h3>' + (hdErr ? '<div class="status">' + esc(hdErr) + '</div>' : !na ? '<div class="status">Loading</div>' :
+    (na.length ? '<div style="max-height:320px;overflow:auto">' + na.map(a => '<div class="li"><span>' + (getA(a.id) ? '<a href="#ath-' + esc(a.id) + '">' + esc(a.n) + '</a>' : esc(a.n)) + '</span></div>').join("") + '</div>' : '<div class="status">Everyone is set up.</div>')) + '</section>';
+  const wk = rollWeeks(dGrp);
+  h += '<section class="card"><h3>Roll</h3><nav class="seg wrapseg" style="margin-top:12px">' + [["", "All"]].concat(DGRP.filter(g => g[1] !== "relays").map(g => [g[1], g[0]])).map(x => '<a href="#" data-dgrp="' + x[0] + '"' + (dGrp === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>').join("") + '</nav>' +
+    wk.map(w => '<div class="li" style="display:block"><div style="display:flex;justify-content:space-between"><span>' + fmtD(w.m) + (w.days ? '<small style="display:inline;margin-left:8px">' + w.days + (w.days === 1 ? " day" : " days") + '</small>' : '') + '</span><b class="num">' + (w.pct == null ? "-" : w.pct + "%") + '</b></div>' + (w.pct == null ? '' : '<div class="dbar"><i style="width:' + w.pct + '%"></i></div>') + '</div>').join("") + '</section>';
+  if (HD) h += '<section class="card"><h3>Coaches</h3>' + HD.coaches.slice().sort((x, y) => (y.head - x.head) || x.u.localeCompare(y.u)).map(c => {
+    const keys = c.groups.map(g => (DGRP.find(x => x[0].toLowerCase() === String(g).toLowerCase()) || [])[1]).filter(Boolean);
+    return '<div class="dco" data-dco="' + esc(c.id) + '"><div style="display:flex;justify-content:space-between"><b>' + esc(c.u) + '</b><span style="color:var(--muted);font-size:14px">' + (c.setUp ? "Set up" : "Not set up") + '</span></div><div class="form"><div class="checks">' +
+      DGRP.map(g => '<label><input type="checkbox" value="' + g[0] + '"' + (keys.includes(g[1]) ? " checked" : "") + '><span>' + g[0] + '</span></label>').join("") + '</div>' +
+      '<label>Main group<select data-dmain><option value="">None</option>' + DGRP.map(g => '<option value="' + g[0] + '"' + (c.main === g[1] ? " selected" : "") + '>' + g[0] + '</option>').join("") + '</select></label>' +
+      '<button class="btn ghost small" type="button" data-dsave="1">Save</button><div class="msg">' + esc(dMsg[c.id] || "") + '</div></div></div>'; }).join("") + '</section>';
+  el.innerHTML = h;
+}
+document.addEventListener("click", async e => {
+  const dg = e.target.closest("[data-dgrp]"); if (dg) { e.preventDefault(); dGrp = dg.dataset.dgrp; renderDash(); return; }
+  const sv = e.target.closest("[data-dsave]"); if (!sv) return;
+  const box = sv.closest("[data-dco]"), id = box.dataset.dco, groups = $$('input[type="checkbox"]:checked', box).map(x => x.value), main = $("[data-dmain]", box).value;
+  if (main && !groups.includes(main)) { dMsg[id] = "Main group has to be one of the checked groups."; renderDash(); return; }
+  sv.disabled = true;
+  try { await JAG.setCoachGroups(id, groups, main); dMsg[id] = "Saved."; await loadDash(); } catch (x) { dMsg[id] = "Couldn't save that."; renderDash(); }
 });
 
 setupMeets(); setupSheet(); setupForms();

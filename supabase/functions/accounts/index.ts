@@ -6,7 +6,8 @@
 //   deny     - any coach turns a request down (its login is deleted)
 //   reset    - any coach sets a temporary password; they pick a new one at next sign-in
 //   password_changed - the signed-in person picked their new password after a reset
-//   remove   - any coach removes someone's login (dropped athlete); roster history stays
+//   remove   - any coach turns off an athlete's login (dropped athlete); roster history stays.
+//              Removing a coach, or resetting the head coach's password, is head coach only.
 //
 // Deploy: Supabase > Edge Functions > Deploy a new function > Via Editor,
 // name it  accounts , paste this file, Deploy. Then turn OFF "Verify JWT"
@@ -79,17 +80,17 @@ async function caller(req: Request) {
   return data.user;
 }
 
-async function callerIsCoach(req: Request): Promise<boolean> {
+async function callerCoach(req: Request): Promise<{ head: boolean } | null> {
   const admin = getAdmin();
   const user = await caller(req);
-  if (!user) return false;
-  const data = { user };
+  if (!user) return null;
   const { data: p } = await admin
     .from("profiles")
-    .select("role, active")
-    .eq("user_id", data.user.id)
+    .select("role, active, is_head_coach")
+    .eq("user_id", user.id)
     .maybeSingle();
-  return !!p && p.active && p.role === "coach";
+  if (!p || !p.active || p.role !== "coach") return null;
+  return { head: !!p.is_head_coach };
 }
 
 Deno.serve(async (req) => {
@@ -211,7 +212,8 @@ async function handle(req: Request): Promise<Response> {
   }
 
   // ---- everything below is coaches only ----
-  if (!(await callerIsCoach(req))) return reply(403, { error: "Coaches only." });
+  const coach = await callerCoach(req);
+  if (!coach) return reply(403, { error: "Coaches only." });
 
   if (body.action === "approve" || body.action === "deny") {
     const { data: r } = await admin.from("signup_requests").select("*").eq("id", body.request_id || "").maybeSingle();
@@ -253,10 +255,17 @@ async function handle(req: Request): Promise<Response> {
 
   const { data: person } = await admin
     .from("profiles")
-    .select("id, user_id")
+    .select("id, user_id, role, is_head_coach")
     .eq("id", body.profile_id || "")
     .maybeSingle();
   if (!person) return reply(404, { error: "Couldn't find that person." });
+  // Head coach only: removing a coach, or resetting the head coach's password
+  if (!coach.head && body.action === "remove" && person.role === "coach") {
+    return reply(403, { error: "Only the head coach can remove coaches." });
+  }
+  if (!coach.head && body.action === "reset" && person.is_head_coach) {
+    return reply(403, { error: "Only the head coach can reset that password." });
+  }
 
   if (body.action === "reset") {
     const password = body.password || "";
