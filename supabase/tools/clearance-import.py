@@ -7,8 +7,8 @@ Writes <out-dir>/clearances.key.enc and clearances.sql.enc for run-private-sql.y
 (mode=run, name=clearances). Student data never goes into the repo as plain text.
 --dry prints the column mapping and counts only (no names).
 Fields: sid, first, last, name, grade, gender, status, cleared, cleared_on, expires_on.
-Only the Sport column is kept besides these (in details); birthdates, parent and
-emergency contacts are left out. A student listed twice keeps their cleared row
+Also kept: Sport (in details), birthdate, and parent / emergency contacts (in contacts).
+Coaches only, like the rest of the clearance list. A student listed twice keeps their cleared row
 (or the one with the latest physical).
 """
 import csv, io, json, os, re, subprocess, sys, tempfile, base64, datetime
@@ -24,6 +24,9 @@ ALIASES = {
     "cleared_on": ["physicaldate", "cleareddate", "clearancedate", "dateclearedon", "datecleared", "approveddate", "approvedon"],
     "expires_on": ["expires", "expiration", "expirationdate", "expiresdate", "expireson", "physicalexpiration", "physicalexpires"],
 }
+
+CONTACT = re.compile(r"^(parent(\d)|guardian(\d)?|emergencycontact|emergency)(firstname|lastname|mobile|cell|phone|email|relationship)$")
+CFIELD = {"firstname": "first", "lastname": "last", "cell": "mobile"}
 
 def key(h):
     return re.sub(r"[^a-z0-9]", "", h.lower())
@@ -105,19 +108,27 @@ def main():
             if "," in n: last, first = [x.strip() for x in n.split(",", 1)]
             else: first, _, last = n.partition(" ")
         details = {h: r[i] for i, h in enumerate(head) if key(h) == "sport" and i < len(r) and r[i]}
+        contacts = {}
+        for i, h in enumerate(head):
+            m = CONTACT.match(key(h))
+            if m and i < len(r) and r[i]:
+                who = "emergency" if m.group(1).startswith("emergency") else "parent" + (m.group(2) or m.group(3) or "1")
+                contacts.setdefault(who, {})[CFIELD.get(m.group(4), m.group(4))] = r[i]
+        bi = next((i for i, h in enumerate(head) if key(h) in ("birthdate", "dob", "dateofbirth", "birthday")), None)
+        birth = norm_date(r[bi]) if bi is not None and bi < len(r) else None
         st = get(r, "status")
         vals.append("(" + ", ".join([q(sid), q(first), q(last), q(norm_grade(get(r, "grade"))), q(norm_gender(get(r, "gender"))),
             q(st or None), q(is_cleared(st)), q(norm_date(get(r, "cleared_on"))), q(norm_date(get(r, "expires_on"))),
-            q(json.dumps(details)) + "::jsonb"]) + ")")
+            q(json.dumps(details)) + "::jsonb", q(birth), q(json.dumps(contacts)) + "::jsonb"]) + ")")
     print("Columns used:", {f: head[i] for f, i in col.items()})
     print("Rows:", len(vals))
     if dry: return
-    sql = ("insert into public.clearances (student_id, first_name, last_name, grade, gender, status, cleared, cleared_on, expires_on, details) values\n"
+    sql = ("insert into public.clearances (student_id, first_name, last_name, grade, gender, status, cleared, cleared_on, expires_on, details, birthdate, contacts) values\n"
            + ",\n".join(vals) +
            "\non conflict (student_id) do update set first_name = excluded.first_name, last_name = excluded.last_name, grade = excluded.grade,"
            " gender = excluded.gender, status = excluded.status, cleared = excluded.cleared, cleared_on = excluded.cleared_on,"
-           " expires_on = excluded.expires_on, details = excluded.details, imported_at = now();\n"
-           "select json_build_object('rows', (select count(*) from public.clearances), 'cleared', (select count(*) from public.clearances where cleared),"
+           " expires_on = excluded.expires_on, details = excluded.details, birthdate = excluded.birthdate, contacts = excluded.contacts, imported_at = now();\n"
+           "select json_build_object('rows', (select count(*) from public.clearances), 'with_contacts', (select count(*) from public.clearances where contacts <> '{}'), 'with_birthdate', (select count(*) from public.clearances where birthdate is not null), 'cleared', (select count(*) from public.clearances where cleared),"
            " 'on_team', (select count(*) from public.clearances where profile_id is not null)) as result;\n")
     os.makedirs(out, exist_ok=True)
     with tempfile.TemporaryDirectory() as w:
