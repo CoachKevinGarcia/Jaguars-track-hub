@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-02.5";
+window.JAG_BUILD = "2026-12-09.1";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -229,7 +229,7 @@ window.JAG_BUILD = "2026-12-02.5";
 #hub .wkfold summary span:first-child small.wkmi{color:var(--ink);font-weight:500}
 #hub .wkfold summary small.wkmi span{color:var(--muted);font-weight:400;font-size:12.5px;margin-left:4px}
 #hub .wkfold summary .wktags .chip{margin-left:0;margin-right:0}
-#hub .row .v .chip.hw{display:table;margin:1px 0 6px;background:var(--navy);border-color:var(--navy);color:#fff}
+#hub .row .v .chip.hw,#hub .row .v .chip.rowchip{display:table;margin:1px 0 6px;background:var(--navy);border-color:var(--navy);color:#fff}
 #hub .card.tdc.hwh .chip.hw{display:none}
 #hub .rs-head.daycard b{font-size:23px;line-height:1.15}
 #hub .rs-head.daycard b .dot{opacity:.45}
@@ -1591,12 +1591,12 @@ function renderToday(){
     let v = String(s.v || ""); if (tags.some(t => t.n.toLowerCase() === v.replace(/\.$/, "").trim().toLowerCase())) v = "";
     if (v && !off && v.indexOf("\t") < 0 && v.indexOf("\n") < 0) v = (n + 1) + "\t" + v;
     v.split("\n").forEach(l => { const t = l.indexOf("\t"); if (t > 0 && l.slice(0, t) !== "-") n++; });
-    const chips = tags.map(t => '<span class="chip flag rowflag">' + esc(t.t) + '</span>').join("");
-    if (dateOf) { const dy = '<span class="dy">' + esc(s.days) + '<small class="dt">' + (dt.getMonth() + 1) + "/" + dt.getDate() + '</small></span>', body = chips + (s.home ? '<span class="chip hw">Home workout</span>' : '') + vHTML(v);
-      if (same) return '<div class="row sameday"><div class="k"><span aria-hidden="true">&#8627;</span>&nbsp;' + esc(s.k) + '</div><div class="v">' + vHTML(v) + '</div></div>';
+    const chips = tags.map(t => '<span class="chip flag rowflag">' + esc(t.t) + '</span>').join(""), rc = s.chip ? '<span class="chip rowchip">' + esc(s.chip) + '</span>' : '';
+    if (dateOf) { const dy = '<span class="dy">' + esc(s.days) + '<small class="dt">' + (dt.getMonth() + 1) + "/" + dt.getDate() + '</small></span>', body = chips + (s.home ? '<span class="chip hw">Home workout</span>' : '') + rc + vHTML(v);
+      if (same) return '<div class="row sameday"><div class="k"><span aria-hidden="true">&#8627;</span>&nbsp;' + esc(s.k) + '</div><div class="v">' + rc + vHTML(v) + '</div></div>';
       return '<div class="row dayhd">' + dy + '<span class="nm">' + esc(s.k) + '</span><span></span></div>' + (body ? '<div class="row sameday"><div class="k"></div><div class="v">' + body + '</div></div>' : ''); }
-    if (same) return '<div class="row sameday"><div class="k"><span aria-hidden="true">&#8627;</span>&nbsp;' + esc(s.k) + '</div><div class="v">' + vHTML(v) + '</div></div>';
-    return '<div class="row dayfirst' + (v || chips ? "" : " solo") + (!v && !chips && list[i + 1] && list[i + 1].days === s.days ? " hdr" : "") + '"><div class="k"><span class="dy">' + esc(s.days) + (dt ? '<small class="dt">' + (dt.getMonth() + 1) + "/" + dt.getDate() + '</small>' : '') + '</span><span class="nm">' + esc(s.k) + '</span></div>' + (v || chips ? '<div class="v">' + chips + (s.home ? '<span class="chip hw">Home workout</span>' : '') + vHTML(v) + '</div>' : '') + '</div>'; }).join(""); };
+    if (same) return '<div class="row sameday"><div class="k"><span aria-hidden="true">&#8627;</span>&nbsp;' + esc(s.k) + '</div><div class="v">' + rc + vHTML(v) + '</div></div>';
+    return '<div class="row dayfirst' + (v || chips ? "" : " solo") + (!v && !chips && list[i + 1] && list[i + 1].days === s.days ? " hdr" : "") + '"><div class="k"><span class="dy">' + esc(s.days) + (dt ? '<small class="dt">' + (dt.getMonth() + 1) + "/" + dt.getDate() + '</small>' : '') + '</span><span class="nm">' + esc(s.k) + '</span></div>' + (v || chips || rc ? '<div class="v">' + chips + (s.home ? '<span class="chip hw">Home workout</span>' : '') + rc + vHTML(v) + '</div>' : '') + '</div>'; }).join(""); };
   const onDay = (wk, d) => wk ? wk.rows.filter(s => String(s.days).indexOf(DOW[d.getDay()]) >= 0) : [];
   const pe = CAL.find(e => e.kind === "practice" && e.d === iso(TODAY)), nm = CAL.find(e => e.kind === "meet" && parseD(e.d) >= TODAY && !isLocked(e));
   const t0 = onDay(wkThis, TODAY).filter(s => !(/^no practice$/i.test(s.k) && !s.v)), offToday = !pe || isOff(pe);
