@@ -157,7 +157,10 @@
       const { data: s } = await J.sb.auth.getSession();
       const join = /^#join$/i.test(location.hash);
       if (join) try { history.replaceState(null, "", location.pathname + location.search); } catch (_) {}
-      if (!s || !s.session) return showLogin(join ? "create" : "signin", "");
+      if (!s || !s.session) {
+        if (/^#hx-[am]\d+$/.test(location.hash)) { showLogin("signin", ""); return openGuest(document.querySelector("#jag-login .err")); }
+        return showLogin(join ? "create" : "signin", "");
+      }
       const me = await J.loadMe();
       await enter(J, me, t => showLogin("signin", t));
     } catch (x) {

@@ -7,12 +7,14 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="app/icon-180.png">
 <meta name="theme-color" content="#14203d">
+<script>try { var jt = localStorage.getItem("jag.theme"); if (jt === "light" || jt === "dark") document.documentElement.dataset.theme = jt; } catch (e) {}
+if ("serviceWorker" in navigator) window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js", { scope: "./" }).catch(function () {}); });</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-13.4";
+window.JAG_BUILD = "2026-12-13.5";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -400,6 +402,13 @@ window.JAG_BUILD = "2026-12-13.4";
 #hub .hxmt .li{padding:6px 0;min-height:0;border-top:1px solid var(--line);font-size:15px}
 #hub .hxmt .hxmh + .li{margin-top:6px}
 #hub .hxmt .li small{display:block;color:var(--muted);font-size:12.5px}
+#hub .hxlv{font-family:var(--display);font-weight:600;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:12px 0 2px}
+#hub .card > h3 + .hxlv{margin-top:6px}
+#hub .rank.pr{background:color-mix(in srgb,var(--b3) 12%,transparent);border-radius:10px}
+#hub .hxsh{display:flex;justify-content:space-between;align-items:center;gap:10px}#hub .hxsh .who{flex:1;min-width:0}#hub .hxsh .btn{flex:none}
+#hub .hxfl{margin:0 0 4px}
+#ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 6px);z-index:60;width:34px;height:34px;margin-left:-17px;border-radius:50%;background:var(--card);border:1px solid var(--line);box-shadow:0 3px 12px rgba(0,0,0,.18);display:flex;align-items:center;justify-content:center;opacity:0;transform:translateY(-50px);pointer-events:none}
+#ptr svg{width:20px;height:20px;color:var(--ink)}#ptr.go svg{animation:ptrspin .8s linear infinite}@keyframes ptrspin{to{transform:rotate(360deg)}}
 #hub .hxbt th small{display:block;font-family:var(--body);font-weight:500;font-size:12px;letter-spacing:0;text-transform:none;color:var(--muted)}
 #hub .hxbt th:first-child,#hub .hxbt td:first-child{position:sticky;left:0;z-index:1;background:var(--card)}
 #hub .hxm{cursor:pointer}#hub .hxm > small{display:block;color:var(--muted);font-size:13px;margin-top:8px}#hub .hxch + .hxch{margin-top:14px}#hub .hxch b{display:block;font-size:14px;margin-bottom:2px}#hub .hxch svg{width:100%;height:auto;display:block;overflow:visible}
@@ -976,6 +985,7 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
       <h1>Roster &amp; Roll</h1>
     </div>
     <div class="actions">
+      <a class="hbtn" href="#coach">Back</a>
       <button class="hbtn solid" id="btnAdd" type="button"><span class="lg">+ Add athlete</span><span class="sm">+ Add</span></button>
       <button class="hbtn" id="btnImport" type="button">Import</button>
       <button class="hbtn" id="btnPrint" type="button">Print</button>
@@ -1047,7 +1057,7 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
 </div>
 
 <nav id="nav" aria-label="Main"></nav>
-<script src="app/jaguars-db.js?v=13"></script>
+<script src="app/jaguars-db.js?v=14"></script>
 <script type="module" src="app/jaguars-chat.js?v=11"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1458,7 +1468,11 @@ const G = Object.fromEntries(GROUPS.map(g => [g[0], {name: g[1], lead: g[2]}]));
 function homeGroup(a){ const g = a.grp || [], pr = a.pr || {}; if (a.main && G[a.main]) return a.main; if (!g.length) return "sprint"; if (g.includes("distance") && !g.includes("sprint")) return "distance"; if (g.length === 1) return g[0]; if (pr.HH) return "hurdles"; if (g.includes("jumps") && (pr.TJ || pr.HJ)) return "jumps"; if (g.includes("distance")) return "distance"; return g.includes("sprint") ? "sprint" : g[0]; }
 let viewAs = null;
 const ATHU = () => window.JAG && JAG.me && JAG.me.athlete ? JAG.me.id : null;
-const acctBar = () => window.JAG && JAG.me ? '<div class="mockbar">Signed in as <b>' + esc(JAG.me.username) + '</b>. <button class="btn ghost small" type="button" data-jagout="1">Sign out</button> <button class="btn ghost small" type="button" data-jagpw="1">Change password</button></div>' : '';
+const themeNow = () => document.documentElement.dataset.theme || "", themeLabel = () => ({"": "Theme: Auto", light: "Theme: Light", dark: "Theme: Dark"})[themeNow()];
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-theme-next]"); if (!b) return; e.preventDefault();
+  const n = ({"": "light", light: "dark", dark: ""})[themeNow()]; if (n) document.documentElement.dataset.theme = n; else delete document.documentElement.dataset.theme;
+  try { if (n) localStorage.setItem("jag.theme", n); else localStorage.removeItem("jag.theme"); } catch (x) {} b.textContent = themeLabel(); });
+const acctBar = () => window.JAG && JAG.me ? '<div class="mockbar">Signed in as <b>' + esc(JAG.me.username) + '</b>. <button class="btn ghost small" type="button" data-jagout="1">Sign out</button> <button class="btn ghost small" type="button" data-jagpw="1">Change password</button> <button class="btn ghost small" type="button" data-theme-next="1">' + themeLabel() + '</button></div>' : '';
 let landed = false;
 let coachLanded = false;
 function landCoach(){ const m = window.JAG && JAG.me; if (coachLanded || !m || m.athlete || !m.username) return; coachLanded = true; const k = G[m.main] ? m.main : (m.groups || []).find(g => G[g]); if (k) tdGroup = k; }
@@ -1671,9 +1685,12 @@ function renderMate(){
   const log = S.res.filter(r => r.a === a.id).slice().sort((x, y) => String(y.d || "").localeCompare(String(x.d || "")) || (y.ts || 0) - (x.ts || 0)), days = [...new Set(log.map(r => r.d || ""))];
   h += '<section class="card"><h3>This season</h3>' + (days.map(d => { const dt = d ? parseD(d) : null, mt = MEETS.find(x => x[0] === d && x[3] !== "key");
     return '<div class="tmday"><b>' + (dt ? DOW[dt.getDay()] + ", " + fmtD(dt) : "") + (mt ? " · " + esc(mt[1]) : "") + '</b>' + log.filter(r => (r.d || "") === d).map(r => '<div class="li"><span>' + esc(evN(r.ev, a.s) || r.ev) + '</span><span class="r"><b class="num">' + esc(r.m) + '</b>' + met(r.ev, r.m) + '</span></div>').join("") + '</div>'; }).join("") || '<div class="status">No marks logged this season yet.</div>') + '</section>';
-  if (!HX) hxGet(); const hxa = HX && hxFind(a.n, a.s); if (hxa) h += hxAthBody(hxa);
+  if (!HX) hxGet(); const hxa = HX && hxFind(a.n, a.s); if (hxa) { h = h.replace('<section class="card"><div class="who">', '<section class="card hxsh"><div class="who">').replace('</div></div></section>', '</div></div>' + hxShareBtn(hxa) + '</section>'); h += hxAthBody(hxa); }
   el.innerHTML = h;
 }
+function hxSearch(q){ const w = String(q || "").trim().toLowerCase().split(/\s+/).filter(Boolean); if (!w.length) return null; if (!HX) return hxWait();
+  const seen = new Set(), hit = Object.values(HX.A).filter(a => a.r.length && w.every(x => a.n.toLowerCase().includes(x))).sort((p, q) => p.n.localeCompare(q.n) || (q.go != null ? 12 - q.go : q.cls || 0) - (p.go != null ? 12 - p.go : p.cls || 0)).slice(0, 60);
+  return hit.map(a => { const cls = a.go != null ? 12 - a.go : a.cls; return '<div class="rank"' + hxAL(a) + '><span class="n"></span><span>' + esc(a.n) + '<small>' + [a.s === "W" ? "Girls" : "Boys", cls ? "Class of " + cls : ""].filter(Boolean).join(" · ") + '</small></span><span class="m"></span></div>'; }).join("") || '<div class="status">No athletes</div>'; }
 const recFld = E => /Jump|Vault|Shot|Discus/.test(E.t);
 const recRows = E => { const allR = E.a || E.rows; return recFld(E) || recTm === "F" ? E.rows : recTm === "H" ? allR.filter(r => /[ch]$/.test(r.m)) : allR; };
 const recTmSeg = E => recQ.trim() || !recFld(E) ? '<nav class="seg" style="margin-top:10px">' + [["A", "All"], ["F", "FAT only"], ["H", "HT only"]].map(x => '<a href="#" data-rtm="' + x[0] + '"' + (recTm === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>').join("") + '</nav>' : "";
@@ -1684,7 +1701,7 @@ function recList(E){
   if (!q.length) { const L = recRows(E); return (L.length ? "" : '<div class="status">No marks</div>') + L.map((r, i) => recRow(E, r, i)).join(""); }
   const hit = []; ["girls", "boys"].forEach(sx => { ((S.recs[sx] && S.recs[sx].events) || []).forEach((ev, ei) => recRows(ev).forEach((r, i) => { const n = String(r.n || "").toLowerCase(); if (q.every(w => n.includes(w))) hit.push({ev, r, i, ei}); })); });
   hit.sort((x, y) => String(x.r.n).localeCompare(String(y.r.n)) || x.ei - y.ei);
-  return hit.map(x => recRow(x.ev, x.r, x.i, x.ev.t)).join("") || '<div class="status">No marks</div>';
+  return '<div class="hxlv">Athletes</div>' + hxSearch(recQ) + '<div class="hxlv">Records</div>' + (hit.map(x => recRow(x.ev, x.r, x.i, x.ev.t)).join("") || '<div class="status">No marks</div>');
 }
 document.addEventListener("input", e => {
   if (e.target.id !== "rec-q") return; recQ = e.target.value;
@@ -1696,7 +1713,7 @@ function renderRanks(){
   const el = $("#rk-body"), a = me(), st = statusHTML(); let h = "";
   const sexSeg = '<nav class="seg"><a href="#" data-sex="W"' + (rkSex === "W" ? ' aria-current="page"' : '') + '>Girls</a><a href="#" data-sex="M"' + (rkSex === "M" ? ' aria-current="page"' : '') + '>Boys</a></nav>';
   if (st && rkTab < 3) { el.innerHTML = st; return; }
-  if (rkTab >= 4) hxGet();
+  if (rkTab >= 4 || recQ.trim()) hxGet();
   if (rkTab === 6) { el.innerHTML = sexSeg + hxSeasons(rkSex); $("#rk-sub").textContent = ""; return; }
   if (rkTab === 7) { el.innerHTML = hxMeets(); $("#rk-sub").textContent = ""; return; }
   if (rkTab === 4) {
@@ -1742,6 +1759,7 @@ function hxV(e, m){ m = String(m == null ? "" : m).trim(); if (!m || !/\d/.test(
 const hxBt = (e, a, b) => HXF.has(e) ? a > b : a < b;
 const hxD = (e, m) => HXF.has(e) && /^\d+(?:\.\d+)?\s*m$/i.test(String(m).trim()) ? fmtField(hxV(e, m)) : m;
 const hxMet = (e, m) => { if (!HXF.has(e)) return ""; const v = hxV(e, m); return v > 0 ? '<span class="met">' + metric(v) + '</span>' : ""; };
+const LVN = {V: "Varsity", JV: "JV", FS: "Frosh/Soph"}, LVO = ["V", "JV", "FS", ""];
 const hxOrd = p => p ? p + ((p % 100 - p % 10 !== 10 && ["th", "st", "nd", "rd"][p % 10]) || "th") : "";
 const hxDt = d => d ? fmtD(parseD(d)) : "";
 let HX = null, hxP = null, hxErr = "", hxYr = null, hxEv = "100", hxMyr = null, hxMsg = "", hxFS = "W", hxFE = "100", hxFMn = "";
@@ -1768,14 +1786,23 @@ function hxIdx(d){
   R.forEach(r => { M[r.m].r.push(r); if (r.a && A[r.a]) A[r.a].r.push(r); });
   Object.values(A).forEach(a => { const pb = {}, sb = {};
     a.r.forEach(r => { if (!(r.v > 0)) return; const e = r.ev, ky = e + "|" + r.yr;
-      if (pb[e] == null || hxBt(e, r.v, pb[e])) { r.pr = pb[e] == null || r.v !== pb[e]; pb[e] = r.v; }
+      if (pb[e] == null || hxBt(e, r.v, pb[e])) { r.pr = pb[e] == null || r.v !== pb[e]; r.up = pb[e] != null && r.v !== pb[e]; pb[e] = r.v; }
       if (sb[ky] == null || hxBt(e, r.v, sb[ky])) { if (!r.pr) r.sb = true; sb[ky] = r.v; } }); hxGrades(a); });
   const yrs = [...new Set(Object.values(M).map(m => m.yr))].sort((x, y) => y - x);
   return {A, M, R, NM, yrs};
 }
+const HXC = "jag-data-1", hxSeed = d => { HX = hxIdx(d); hxErr = ""; if (hxYr == null || !HX.yrs.includes(hxYr)) hxYr = HX.yrs[0]; if (hxMyr == null || !HX.yrs.includes(hxMyr)) hxMyr = HX.yrs[0]; };
+let hxSaved = "", hxCached = false;
 function hxGet(){ if (HX || hxP || !(window.JAG && JAG.history)) return;
-  hxP = JAG.history().then(d => { HX = hxIdx(d); hxErr = ""; if (hxYr == null) hxYr = HX.yrs[0]; if (hxMyr == null) hxMyr = HX.yrs[0]; }, x => { hxErr = (x && x.message) || "error"; }).then(() => { hxP = null; hxRe(); }); }
-function hxRe(){ if (hxGuest()) { if (typeof renderGuest === "function") renderGuest(); } else renderCur(); }
+  const saved = hxCached || !window.caches ? Promise.resolve(null) : caches.open(HXC).then(c => c.match("history")).then(r => r ? r.text() : null).catch(() => null);
+  hxCached = true;
+  hxP = saved.then(t => { if (t && !HX) { try { hxSaved = t; hxSeed(JSON.parse(t)); hxRe(); } catch (x) {} }
+    return JAG.history(); }).then(d => { const t = JSON.stringify(d); if (t === hxSaved && HX) return; hxSaved = t; hxSeed(d);
+      if (window.caches) caches.open(HXC).then(c => c.put("history", new Response(t, {headers: {"Content-Type": "application/json"}}))).catch(() => {});
+      hxRe(); }, x => { if (!HX) { hxErr = (x && x.message) || "error"; hxRe(); } }).then(() => { hxP = null; }); }
+function hxRe(){ const f = document.activeElement, q = f && (f.id === "g-q" || f.id === "rec-q") ? f.id : "", p = q ? f.selectionStart : 0;
+  if (hxGuest()) { if (typeof renderGuest === "function") renderGuest(); } else renderCur();
+  if (q) { const n = document.getElementById(q); if (n) { n.focus(); try { n.setSelectionRange(p, p); } catch (x) {} } } }
 const hxWait = () => { hxGet(); return '<div class="status">' + (hxErr ? "Couldn't load the results history. Pull down to refresh." : "Loading…") + '</div>'; };
 function hxFind(n, s, y){ if (!HX || !n) return null; const L = HX.NM[String(n).trim().toLowerCase() + "|" + s]; if (!L) return null; y = parseInt(y, 10);
   return (y && L.find(a => a.cls && y >= a.cls - 4 && y <= a.cls)) || L[L.length - 1]; }
@@ -1797,18 +1824,22 @@ function hxChart(e, L){
     yl.map(y => { const ix = P.map((r, i) => r.yr === y ? i : -1).filter(i => i >= 0), cx = (X(ix[0]) + X(ix[ix.length - 1])) / 2; return '<text x="' + cx + '" y="' + (H + 12) + '" font-size="8" text-anchor="middle" fill="var(--muted)">' + y + '</text>'; }).join("") + '</svg></div>';
 }
 const hxOpen = {};
+const hxEvF = {};
 function hxAthBody(a){
+  const evA = HXO.filter(e => a.r.some(r => r.ev === e)), fe = evA.includes(hxEvF[a.id]) ? hxEvF[a.id] : "", ar = fe ? a.r.filter(r => r.ev === fe) : a.r;
+  a = Object.assign({}, a, {r: ar});
   const evs = HXO.filter(e => !hxRel(e) && a.r.some(r => r.ev === e && r.v > 0)), yrs = [...new Set(a.r.map(r => r.yr))].sort((x, y) => y - x);
   const bestIn = (e, y) => a.r.filter(r => r.ev === e && r.v > 0 && (y == null || r.yr === y)).reduce((b, r) => !b || hxBt(e, r.v, b.v) ? r : b, null);
   const op = hxOpen[a.id] || (hxOpen[a.id] = new Set(yrs.slice(0, 1))), all = yrs.every(y => op.has(y));
-  let h = '<section class="card"><h3>Bests</h3>' + (evs.length ? '<div class="scroll"><table class="wide num fit hxbt"><thead><tr><th>Event</th><th>PR</th>' + yrs.map(y => '<th>' + y + (hxGl(a, y) ? '<small>' + hxGl(a, y) + '</small>' : '') + '</th>').join("") + '</tr></thead><tbody>' + evs.map(e => { const p = bestIn(e);
+  let h = (evA.length > 1 ? '<div class="form hxfl"><label>Event<select data-hxev="' + a.id + '"><option value="">All events</option>' + evA.map(e => '<option value="' + e + '"' + (e === fe ? " selected" : "") + '>' + esc(hxN(e, a.s)) + '</option>').join("") + '</select></label></div>' : "") + '<section class="card"><h3>Bests</h3>' + (evs.length ? '<div class="scroll"><table class="wide num fit hxbt"><thead><tr><th>Event</th><th>PR</th>' + yrs.map(y => '<th>' + y + (hxGl(a, y) ? '<small>' + hxGl(a, y) + '</small>' : '') + '</th>').join("") + '</tr></thead><tbody>' + evs.map(e => { const p = bestIn(e);
     return '<tr><td>' + esc(hxN(e, a.s)) + '</td><td><b>' + esc(hxD(e, p.mark)) + '</b>' + hxMet(e, p.mark) + '</td>' + yrs.map(y => { const b = bestIn(e, y); return '<td>' + (b ? esc(hxD(e, b.mark)) + hxMet(e, b.mark) : "") + '</td>'; }).join("") + '</tr>'; }).join("") + '</tbody></table></div>' : '<div class="status">No marks</div>') + '</section>';
   const ch = evs.map(e => hxChart(e, a.r.filter(r => r.ev === e))).filter(Boolean);
   if (ch.length) h += '<section class="card"><h3>Progress</h3>' + ch.join("") + '</section>';
   h += '<section class="card"><div class="hxhd"><h3>Meet history</h3>' + (yrs.length > 1 ? '<button type="button" class="btn ghost small" data-hxall="' + a.id + '">' + (all ? "Close all" : "Open all") + '</button>' : '') + '</div>' + yrs.map(y => { const ms = [...new Set(a.r.filter(r => r.yr === y).map(r => r.m))].map(id => HX.M[id]).sort((p, q) => (q.d || "0") < (p.d || "0") ? -1 : 1), gl = hxGl(a, y), mc = ms.length + (ms.length === 1 ? " meet" : " meets");
-    return '<details class="hxyr" data-hxa="' + a.id + '" data-hxy="' + y + '"' + (op.has(y) ? " open" : "") + '><summary><span>' + (gl ? gl + '<small>' + y + " · " + mc + '</small>' : y + '<small>' + mc + '</small>') + '</span></summary>' + ms.map(m => '<div class="hxmt"' + hxL("m" + m.id) + '><div class="hxmh"><b>' + esc(m.n) + '</b><small>' + (m.d ? hxDt(m.d) : "") + '</small></div>' + a.r.filter(r => r.m === m.id).map(r => '<div class="li"><span>' + esc(hxN(r.ev, a.s)) + (r.pl || r.rnd ? '<small>' + [hxOrd(r.pl), r.rnd].filter(Boolean).map(esc).join(" · ") + '</small>' : "") + '</span><span class="r"><b class="num">' + hxMk(r) + '</b></span></div>').join("") + '</div>').join("") + '</details>'; }).join("") + '</section>';
+    return '<details class="hxyr" data-hxa="' + a.id + '" data-hxy="' + y + '"' + (op.has(y) ? " open" : "") + '><summary><span>' + (gl ? gl + '<small>' + y + " · " + mc + '</small>' : y + '<small>' + mc + '</small>') + '</span></summary>' + ms.map(m => '<div class="hxmt"' + hxL("m" + m.id) + '><div class="hxmh"><b>' + esc(m.n) + '</b><small>' + (m.d ? hxDt(m.d) : "") + '</small></div>' + a.r.filter(r => r.m === m.id).map(r => '<div class="li"><span>' + esc(hxN(r.ev, a.s)) + (r.pl || r.rnd || r.lvl ? '<small>' + [hxOrd(r.pl), LVN[r.lvl] || r.lvl, r.rnd].filter(Boolean).map(esc).join(" · ") + '</small>' : "") + '</span><span class="r"><b class="num">' + hxMk(r) + '</b></span></div>').join("") + '</div>').join("") + '</details>'; }).join("") + '</section>';
   return h;
 }
+document.addEventListener("change", e => { const t = e.target; if (!t.dataset || t.dataset.hxev == null) return; hxEvF[t.dataset.hxev] = t.value; hxRe(); });
 document.addEventListener("toggle", e => { const d = e.target; if (!d || !d.matches || !d.matches("details.hxyr")) return; const id = +d.dataset.hxa, y = +d.dataset.hxy, op = hxOpen[id] || (hxOpen[id] = new Set());
   if (d.open) op.add(y); else op.delete(y);
   const card = d.closest(".card"), b = card && card.querySelector("[data-hxall]"); if (b) b.textContent = [...card.querySelectorAll("details.hxyr")].every(x => x.open) ? "Close all" : "Open all"; }, true);
@@ -1816,14 +1847,20 @@ document.addEventListener("click", e => { const b = e.target.closest && e.target
   const L = [...b.closest(".card").querySelectorAll("details.hxyr")], open = !L.every(x => x.open); L.forEach(x => { x.open = open; }); });
 function hxAthPage(id){ const a = HX && HX.A[id]; if (!a) return HX ? '<div class="status">Not found</div>' : hxWait();
   const cls = a.go != null ? 12 - a.go : a.cls;
-  return '<section class="card"><div class="who"><div class="av">' + esc(a.n.split(" ").map(x => x[0]).join("").slice(0, 2)) + '</div><div><b>' + esc(a.n) + '</b><span>' + [a.s === "W" ? "Girls" : "Boys", cls ? "Class of " + cls : ""].filter(Boolean).join(" · ") + '</span></div></div></section>' + hxAthBody(a); }
+  return '<section class="card hxsh"><div class="who"><div class="av">' + esc(a.n.split(" ").map(x => x[0]).join("").slice(0, 2)) + '</div><div><b>' + esc(a.n) + '</b><span>' + [a.s === "W" ? "Girls" : "Boys", cls ? "Class of " + cls : ""].filter(Boolean).join(" · ") + '</span></div></div>' + hxShareBtn(a) + '</section>' + hxAthBody(a); }
+const hxShareBtn = a => '<button type="button" class="btn ghost small" data-hxshare="' + a.id + '">Share</button>';
+document.addEventListener("click", async e => { const b = e.target.closest && e.target.closest("[data-hxshare]"); if (!b) return; e.preventDefault(); e.stopPropagation();
+  const a = HX && HX.A[+b.dataset.hxshare]; if (!a) return; const url = location.origin + location.pathname + "#hx-a" + a.id;
+  if (navigator.share) { try { await navigator.share({title: a.n, url}); } catch (x) {} return; }
+  try { await navigator.clipboard.writeText(url); b.textContent = "Copied"; setTimeout(() => { b.textContent = "Share"; }, 1800); } catch (x) { prompt("Link", url); } }, true);
 const hxCoach = () => !hxGuest() && !viewAs && window.JAG && JAG.me && JAG.me.role === "coach";
 function hxMeetPage(id){ const m = HX && HX.M[id]; if (!m) return HX ? '<div class="status">Not found</div>' : hxWait();
   let h = '<section class="card"><h3>' + esc(m.n) + '</h3><p class="lede">' + (m.d ? DOWF[parseD(m.d).getDay()] + ", " + hxDt(m.d) + ", " + m.yr : m.yr) + '</p></section>', co = hxCoach();
   ["W", "M"].forEach(s => HXO.forEach(e => { const L = m.r.filter(r => r.s === s && r.ev === e); if (!L.length) return;
     L.sort((p, q) => (p.rnd || "").localeCompare(q.rnd || "") || (p.pl || 99) - (q.pl || 99) || (p.v > 0 ? 0 : 1) - (q.v > 0 ? 0 : 1) || (HXF.has(e) ? q.v - p.v : p.v - q.v));
-    h += '<section class="card"><h3>' + (s === "W" ? "Girls " : "Boys ") + esc(hxN(e, s)) + '</h3>' + L.map(r => { const a = r.a && HX.A[r.a];
-      return '<div class="rank"' + (a ? hxAL(a) : "") + '><span class="n">' + (r.pl || "") + '</span><span>' + esc(a ? a.n : r.team || "Relay") + '<small>' + [r.gr ? "Grade " + r.gr : "", r.lvl, r.rnd].filter(Boolean).map(esc).join(" · ") + '</small></span><span class="m">' + hxMk(r) + (co ? ' <button type="button" class="btn ghost small" data-hxdel="' + r.id + '" aria-label="Remove">×</button>' : "") + '</span></div>'; }).join("") + '</section>'; }));
+    const lvs = LVO.filter(l => L.some(r => (LVN[r.lvl] ? r.lvl : "") === l)), named = lvs.some(Boolean);
+    h += '<section class="card"><h3>' + (s === "W" ? "Girls " : "Boys ") + esc(hxN(e, s)) + '</h3>' + lvs.map(l => (named ? '<div class="hxlv">' + (LVN[l] || "Other") + '</div>' : "") + L.filter(r => (LVN[r.lvl] ? r.lvl : "") === l).map(r => { const a = r.a && HX.A[r.a];
+      return '<div class="rank' + (r.up ? " pr" : "") + '"' + (a ? hxAL(a) : "") + '><span class="n">' + (r.pl || "") + '</span><span>' + esc(a ? a.n : r.team || "Relay") + '<small>' + [r.gr ? "Grade " + r.gr : "", LVN[r.lvl] ? "" : r.lvl, r.rnd].filter(Boolean).map(esc).join(" · ") + '</small></span><span class="m">' + hxMk(r) + (co ? ' <button type="button" class="btn ghost small" data-hxdel="' + r.id + '" aria-label="Remove">×</button>' : "") + '</span></div>'; }).join("")).join("") + '</section>'; }));
   if (!m.r.length) h += '<div class="status">No marks</div>';
   if (co) h += hxForm(m);
   return h; }
@@ -1845,7 +1882,7 @@ function hxSeasons(s){ if (!HX) return hxWait();
   const L = inY.filter(r => r.ev === hxEv), top = []; if (hxRel(hxEv)) top.push(...L); else { const b = {}; L.forEach(r => { if (!b[r.a] || hxBt(hxEv, r.v, b[r.a].v)) b[r.a] = r; }); top.push(...Object.values(b)); }
   top.sort((p, q) => HXF.has(hxEv) ? q.v - p.v : p.v - q.v);
   return '<section class="card"><div class="form" style="margin-top:0"><div class="two"><label>Season<select id="hx-yr">' + HX.yrs.map(y => '<option' + (y === yr ? " selected" : "") + '>' + y + '</option>').join("") + '</select></label><label>Event<select id="hx-ev">' + evs.map(e => '<option value="' + e + '"' + (e === hxEv ? " selected" : "") + '>' + esc(hxN(e, s)) + '</option>').join("") + '</select></label></div></div><div style="margin-top:10px">' +
-    (top.map((r, i) => { const a = r.a && HX.A[r.a], m = HX.M[r.m]; return '<div class="rank"' + (a ? hxAL(a) : hxL("m" + m.id)) + '><span class="n">' + (i + 1) + '</span><span>' + esc(a ? a.n : r.team || "Relay") + '<small>' + [r.gr ? "Grade " + r.gr : "", m.n].filter(Boolean).map(esc).join(" · ") + '</small></span><span class="m">' + esc(hxD(r.ev, r.mark)) + (r.w ? ' <small style="display:inline;font-weight:400">' + esc(r.w) + '</small>' : "") + hxMet(r.ev, r.mark) + '</span></div>'; }).join("") || '<div class="status">No marks</div>') + '</div></section>'; }
+    (top.map((r, i) => { const a = r.a && HX.A[r.a], m = HX.M[r.m]; return '<div class="rank"' + (a ? hxAL(a) : hxL("m" + m.id)) + '><span class="n">' + (i + 1) + '</span><span>' + esc(a ? a.n : r.team || "Relay") + '<small>' + [r.gr ? "Grade " + r.gr : "", LVN[r.lvl], m.n].filter(Boolean).map(esc).join(" · ") + '</small></span><span class="m">' + esc(hxD(r.ev, r.mark)) + (r.w ? ' <small style="display:inline;font-weight:400">' + esc(r.w) + '</small>' : "") + hxMet(r.ev, r.mark) + '</span></div>'; }).join("") || '<div class="status">No marks</div>') + '</div></section>'; }
 let hxCur = "";
 function renderHx(){ const el = $("#hx-body"); if (!el) return; el.innerHTML = hxCur[0] === "m" ? hxMeetPage(+hxCur.slice(1)) : hxAthPage(+hxCur.slice(1)); }
 document.addEventListener("change", e => { const id = e.target.id; if (!/^hx-(yr|ev|myr|fm|fs)$/.test(id)) return;
@@ -2054,6 +2091,21 @@ function swEnd(cancel){ const s = sw; sw = null; if (!s || !s.on) return;
 document.addEventListener("touchend", () => swEnd(false), {passive: true});
 document.addEventListener("touchcancel", () => swEnd(true), {passive: true});
 document.addEventListener("click", e => { if (e.isTrusted && Date.now() - swEat < 350) { e.preventDefault(); e.stopPropagation(); } }, true);
+document.addEventListener("click", e => { const a = e.target.closest && e.target.closest("#nav a"); if (!a) return; const k = a.getAttribute("href").slice(1);
+  if (k === (location.hash.slice(1) || "today")) { e.preventDefault(); e.stopPropagation(); const m = k === "chat" && $("#v-chat .jc-scroll,#v-chat .jc-msgs"); window.scrollTo({top: 0, behavior: "smooth"}); if (m && m.scrollTop) m.scrollTo({top: 0, behavior: "smooth"}); } }, true);
+let pr = null;
+const prEl = () => { let el = document.getElementById("ptr"); if (!el) { el = document.createElement("div"); el.id = "ptr"; el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>'; document.body.appendChild(el); } return el; };
+function prScrolled(t){ for (let n = t; n && n !== document.body; n = n.parentElement) if (n.scrollTop > 0) { const o = getComputedStyle(n).overflowY; if (o === "auto" || o === "scroll") return true; } return false; }
+document.addEventListener("touchstart", e => { pr = null;
+  if (!swStand() || e.touches.length !== 1 || window.scrollY > 0 || swOverlay()) return;
+  const t = e.target; if (t.closest("input,textarea,select,[contenteditable],video,#nav,.jc-msgs") || prScrolled(t)) return;
+  pr = {y: e.touches[0].clientY, x: e.touches[0].clientX, d: 0, on: false}; }, {passive: true});
+document.addEventListener("touchmove", e => { if (!pr) return; const p = e.touches[0], dy = p.clientY - pr.y, dx = p.clientX - pr.x;
+  if (!pr.on) { if (dy < 10 && Math.abs(dx) < 10) return; if (dy < 10 || Math.abs(dx) * 1.5 > dy || window.scrollY > 0 || sw && sw.on) { pr = null; return; } pr.on = true; }
+  pr.d = Math.min(120, dy * .5); const el = prEl(); el.style.transition = "none"; el.style.opacity = String(Math.min(1, pr.d / 60)); el.style.transform = "translateY(" + (pr.d - 40) + "px) rotate(" + pr.d * 3 + "deg)"; }, {passive: true});
+document.addEventListener("touchend", () => { const s = pr; pr = null; if (!s || !s.on) return; const el = prEl();
+  if (s.d >= 60) { el.classList.add("go"); el.style.transition = "transform .15s"; el.style.transform = "translateY(30px)"; setTimeout(() => location.reload(), 250); return; }
+  el.style.transition = "transform .2s, opacity .2s"; el.style.transform = "translateY(-50px)"; el.style.opacity = "0"; }, {passive: true});
 document.addEventListener("click", async e => {
   const t = e.target;
   if (t.closest("[data-hxback]") && history.length > 1) { e.preventDefault(); history.back(); return; }
@@ -2109,6 +2161,7 @@ document.addEventListener("toggle", e => { const d = e.target; if (d && d.matche
 /* ---------------- guest view (no account; data from guest_view only) ---------------- */
 const GLINKS = [["Instagram", "https://www.instagram.com/jvhs_trackandfield/"], ["Linktree", "https://linktr.ee/coachgarcia.kevin"]];
 const GKIND = {practice: "Practice day", meeting: "Meeting day", meet: "Meet day", off: "No practice"};
+let gQ = "";
 let GV = null, gSex = "W", gTab = 0, gEv = 0, gTm = "A", gPrev = false, gHx = null, gHxS = [];
 const gDay = () => (GV && /^\d{4}-\d\d-\d\d$/.test(GV.d || "") ? GV.d : iso(TODAY));
 const gMeetOn = d => MEETS.find(m => m[3] !== "key" && d >= m[0] && d <= (m[4] || m[0]));
@@ -2132,11 +2185,11 @@ function gRecords(){
   if (gTab === 0) {
     const L = R[gSex === "W" ? "girls" : "boys"], evs = (L && L.events) || [], E = evs[gEv] || evs[0];
     if (!E) return h + '<div class="status">No marks</div></section>';
-    h += '<div class="form"><label>Event<select id="g-ev">' + evs.map((e, i) => '<option value="' + i + '"' + (e === E ? " selected" : "") + '>' + esc(e.t) + '</option>').join("") + '</select></label></div>';
+    h += '<div class="form"><input type="search" id="g-q" placeholder="Search by name" aria-label="Search by name" autocomplete="off" value="' + esc(gQ) + '"><div id="g-recs"' + (gQ.trim() ? " hidden" : "") + '><label>Event<select id="g-ev">' + evs.map((e, i) => '<option value="' + i + '"' + (e === E ? " selected" : "") + '>' + esc(e.t) + '</option>').join("") + '</select></label></div></div><div id="g-hits"' + (gQ.trim() ? "" : " hidden") + ' style="margin-top:10px">' + (gQ.trim() ? hxSearch(gQ) : "") + '</div><div id="g-rl"' + (gQ.trim() ? " hidden" : "") + '>';
     if (!gFld(E)) h += '<nav class="seg" style="margin-top:10px">' + [["A", "All"], ["F", "FAT only"], ["H", "HT only"]].map(x => '<a href="#" data-gtm="' + x[0] + '"' + (gTm === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>').join("") + '</nav>';
     const rows = gRows(E);
     h += '<div style="margin-top:10px">' + (rows.map((r, i) => '<div class="rank"' + nameGo(r.n, gSex, r.y) + '><span class="n">' + (i + 1) + '</span><span>' + esc(r.n) + '<small>' + esc(r.y) + (r.mt ? " · " + esc(r.mt) : "") + '</small></span><span class="m">' + esc(r.m) + (r.w ? ' <small style="display:inline;font-weight:400">' + esc(r.w) + '</small>' : "") + (gFld(E) ? met("LJ", r.m) : "") + '</span></div>').join("") || '<div class="status">No marks</div>') + '</div>';
-    return h + (L && L.asof ? '<p class="fine">As of ' + fmtD(parseD(L.asof)) + '</p>' : "") + '</section>';
+    return h + (L && L.asof ? '<p class="fine">As of ' + fmtD(parseD(L.asof)) + '</p>' : "") + '</div></section>';
   }
   const H = R.honors, L = ((H && H.rows) || []).filter(r => r.s === gSex), ord = p => !p ? "" : p === 2 ? '<span class="md m2">Runner up</span>' : (p < 4 ? '<span class="md m' + p + '">' : "") + p + ((p % 100 - p % 10 !== 10 && ["th", "st", "nd", "rd"][p % 10]) || "th") + (p < 4 ? "</span>" : "");
   h += L.length ? '<div class="scroll hon"><table class="wide fit"><thead><tr><th>Year</th><th>Athlete</th><th>Event</th><th>League</th><th>CIF</th><th>Finals</th><th>Masters</th><th>State</th></tr></thead><tbody>' + L.map(r => '<tr' + nameGo(r.n, r.s, r.y) + '><td class="num">' + esc(r.y) + '</td><td>' + esc(r.n) + (r.r ? '<span class="met">' + esc(r.r) + '</span>' : "") + '</td><td>' + esc(r.e) + '</td><td>' + (r.lg === 1 ? '<span class="chip hc" style="margin:0">Champ</span>' : ord(r.lg)) + '</td><td>' + (r.cif ? '<span class="chip hf" style="margin:0">CIF</span>' : "") + '</td><td class="num">' + ord(r.f) + '</td><td class="num">' + ord(r.ms) + '</td><td class="num">' + ord(r.st) + '</td></tr>').join("") + '</tbody></table></div>' : '<div class="status">No marks</div>';
@@ -2162,7 +2215,7 @@ function renderGuest(){
   el.innerHTML = h;
   const lg = $(".glogo", el); if (lg) { const u = "url(" + LOGO_W + ")"; lg.style.webkitMaskImage = u; lg.style.maskImage = u; }
 }
-window.JAGGUEST = { open(data, o){ GV = data || {}; gEv = 0; gHx = null; gHxS = []; gPrev = !!(o && o.preview); document.body.classList.add("jag-guest"); renderGuest(); window.scrollTo(0, 0); } };
+window.JAGGUEST = { open(data, o){ GV = data || {}; gEv = 0; gHx = null; gHxS = []; const lk = !(o && o.preview) && location.hash.match(/^#hx-([am]\d+)$/); if (lk) { gHx = lk[1]; try { history.replaceState(null, "", location.pathname + location.search); } catch (x) {} } gPrev = !!(o && o.preview); document.body.classList.add("jag-guest"); renderGuest(); window.scrollTo(0, 0); } };
 document.addEventListener("click", e => {
   if (!document.body.classList.contains("jag-guest")) return;
   const t = e.target, x = t.closest("[data-gsex],[data-gtab],[data-gtm],[data-gsignin],[data-gjoin],[data-gback],[data-ghx],[data-ghxback]"); if (!x) return;
@@ -2177,6 +2230,8 @@ document.addEventListener("click", e => {
   renderGuest();
 });
 document.addEventListener("change", e => { if (e.target.id === "g-ev" && GV) { gEv = +e.target.value; renderGuest(); } });
+document.addEventListener("input", e => { if (e.target.id !== "g-q") return; gQ = e.target.value; const on = !!gQ.trim(), h = $("#g-hits");
+  $("#g-recs").hidden = on; $("#g-rl").hidden = on; h.hidden = !on; h.innerHTML = on ? hxSearch(gQ) : ""; });
 
 /* ---------------- guest page settings (coach) ---------------- */
 let gsMsg = "";
