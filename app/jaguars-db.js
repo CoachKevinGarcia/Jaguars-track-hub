@@ -553,6 +553,25 @@
     window.JAGGUEST.open(data || {}, { preview: true });
   };
 
+  /* ===================== results history (public read, coaches add) ===================== */
+  JAG.history = async () => {
+    const J = await LIB;
+    const { data, error } = await J.sb.rpc("history_view");
+    if (error) throw error;
+    return data || {};
+  };
+  JAG.historyAdd = async r => {
+    const J = await LIB;
+    const { data, error } = await J.sb.rpc("history_add_result", { r });
+    if (error) throw error;
+    return data;
+  };
+  JAG.historyDel = async id => {
+    const J = await LIB;
+    const { error } = await J.sb.rpc("history_delete_result", { rid: id });
+    if (error) throw error;
+  };
+
   /* ===================== coaches: emergency contacts and birthdays ===================== */
   JAG.coachCare = async () => {
     if (!JAG.me || JAG.me.athlete) return null;

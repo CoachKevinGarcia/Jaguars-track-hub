@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-09.1";
+window.JAG_BUILD = "2026-12-13.1";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -376,6 +376,7 @@ window.JAG_BUILD = "2026-12-09.1";
 #hub .rs3.rs2{grid-template-columns:1fr 1fr}
 #hub .met{display:block;color:var(--muted);font-size:12.5px;font-weight:400}
 #hub .rank .m{text-align:right}
+#hub .hxm{cursor:pointer}#hub .hxm > small{display:block;color:var(--muted);font-size:13px;margin-top:8px}#hub .hxch + .hxch{margin-top:14px}#hub .hxch b{display:block;font-size:14px;margin-bottom:2px}#hub .hxch svg{width:100%;height:auto;display:block;overflow:visible}
 #hub .pend .met{display:inline;margin-left:6px}
 #hub .mockbar{background:var(--soft);border:1px dashed var(--muted);border-radius:12px;padding:8px 12px;font-size:13.5px;color:var(--muted)}
 #hub .seg.wrapseg{flex-wrap:wrap}
@@ -771,6 +772,11 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
   <div id="tm-body" class="pane"></div>
 </section>
 
+<section class="view" id="v-hx" hidden>
+  <a class="back" href="#ranks" data-hxback="1">&lsaquo; Back</a>
+  <div id="hx-body" class="pane"></div>
+</section>
+
 <section class="view" id="v-me" hidden>
   <div id="me-body" class="pane"></div>
 </section>
@@ -1015,7 +1021,7 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
 </div>
 
 <nav id="nav" aria-label="Main"></nav>
-<script src="app/jaguars-db.js?v=12"></script>
+<script src="app/jaguars-db.js?v=13"></script>
 <script type="module" src="app/jaguars-chat.js?v=11"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1624,7 +1630,7 @@ function renderToday(){
 }
 
 /* ---------------- rankings ---------------- */
-const RK = ["PRs", "Recent", "Improved", "Points", "Records", "CIF & League"]; const recKey = t => { t = String(t); const m = t.match(/^(100|200|400|800|1600|3200) Meters$/); if (m) return m[1]; if (/Hurdles/.test(t)) return /^300/.test(t) ? "300H" : "HH"; if (/^Shot Put (12lb|4kg)/.test(t)) return "SP"; return ({"Discus": "DT", "High Jump": "HJ", "Long Jump": "LJ", "Triple Jump": "TJ"})[t] || null; };
+const RK = ["PRs", "Recent", "Improved", "Points", "Records", "CIF & League", "Seasons", "Meets"]; const recKey = t => { t = String(t); const m = t.match(/^(100|200|400|800|1600|3200) Meters$/); if (m) return m[1]; if (/Hurdles/.test(t)) return /^300/.test(t) ? "300H" : "HH"; if (/^Shot Put (12lb|4kg)/.test(t)) return "SP"; return ({"Discus": "DT", "High Jump": "HJ", "Long Jump": "LJ", "Triple Jump": "TJ"})[t] || null; };
 let rkSeason = null, recSel = null, recEv = 0, recTm = "A", recQ = "", rkTab = 0, rkEv = "100", rkSex = "W", rkSquad = "Girls Varsity";
 const evN = (e, sx) => e === "HH" ? (sx === "W" ? "100 hurdles" : sx === "M" ? "110 hurdles" : EVNAME.HH) : EVNAME[e];
 const rankOf = (a, e) => { const b = best(a, e); if (!b) return ""; const hi = FIELD.has(e); return 1 + actives(x => x.s === a.s && x.id !== a.id).filter(x => { const o = best(x, e); return o && (hi ? o.v > b.v : o.v < b.v); }).length; };
@@ -1639,12 +1645,14 @@ function renderMate(){
   const log = S.res.filter(r => r.a === a.id).slice().sort((x, y) => String(y.d || "").localeCompare(String(x.d || "")) || (y.ts || 0) - (x.ts || 0)), days = [...new Set(log.map(r => r.d || ""))];
   h += '<section class="card"><h3>This season</h3>' + (days.map(d => { const dt = d ? parseD(d) : null, mt = MEETS.find(x => x[0] === d && x[3] !== "key");
     return '<div class="tmday"><b>' + (dt ? DOW[dt.getDay()] + ", " + fmtD(dt) : "") + (mt ? " · " + esc(mt[1]) : "") + '</b>' + log.filter(r => (r.d || "") === d).map(r => '<div class="li"><span>' + esc(evN(r.ev, a.s) || r.ev) + '</span><span class="r"><b class="num">' + esc(r.m) + '</b>' + met(r.ev, r.m) + '</span></div>').join("") + '</div>'; }).join("") || '<div class="status">No marks logged this season yet.</div>') + '</section>';
+  if (!HX) hxGet(); const hxa = HX && hxFind(a.n, a.s); if (hxa) h += hxAthBody(hxa);
   el.innerHTML = h;
 }
 const recFld = E => /Jump|Vault|Shot|Discus/.test(E.t);
 const recRows = E => { const allR = E.a || E.rows; return recFld(E) || recTm === "F" ? E.rows : recTm === "H" ? allR.filter(r => /[ch]$/.test(r.m)) : allR; };
 const recTmSeg = E => recQ.trim() || !recFld(E) ? '<nav class="seg" style="margin-top:10px">' + [["A", "All"], ["F", "FAT only"], ["H", "HT only"]].map(x => '<a href="#" data-rtm="' + x[0] + '"' + (recTm === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>').join("") + '</nav>' : "";
-const recRow = (E, r, i, sub) => { const a = me(); return '<div class="rank' + (a && r.n === a.n ? " me" : "") + '"' + tmGo(byName(r.n)) + '><span class="n">' + (i + 1) + '</span><span>' + esc(r.n) + '<small>' + (sub ? esc(sub) + " · " : "") + esc(r.y) + (r.mt ? " · " + esc(r.mt) : "") + '</small></span><span class="m">' + esc(r.m) + (r.w ? ' <small style="display:inline;font-weight:400">' + esc(r.w) + '</small>' : "") + (recFld(E) ? met("LJ", r.m) : "") + '</span></div>'; };
+const recSx = E => ((S.recs.girls && S.recs.girls.events) || []).includes(E) ? "W" : "M";
+const recRow = (E, r, i, sub) => { const a = me(); return '<div class="rank' + (a && r.n === a.n ? " me" : "") + '"' + nameGo(r.n, recSx(E), r.y) + '><span class="n">' + (i + 1) + '</span><span>' + esc(r.n) + '<small>' + (sub ? esc(sub) + " · " : "") + esc(r.y) + (r.mt ? " · " + esc(r.mt) : "") + '</small></span><span class="m">' + esc(r.m) + (r.w ? ' <small style="display:inline;font-weight:400">' + esc(r.w) + '</small>' : "") + (recFld(E) ? met("LJ", r.m) : "") + '</span></div>'; };
 function recList(E){
   const q = recQ.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!q.length) { const L = recRows(E); return (L.length ? "" : '<div class="status">No marks</div>') + L.map((r, i) => recRow(E, r, i)).join(""); }
@@ -1662,6 +1670,9 @@ function renderRanks(){
   const el = $("#rk-body"), a = me(), st = statusHTML(); let h = "";
   const sexSeg = '<nav class="seg"><a href="#" data-sex="W"' + (rkSex === "W" ? ' aria-current="page"' : '') + '>Girls</a><a href="#" data-sex="M"' + (rkSex === "M" ? ' aria-current="page"' : '') + '>Boys</a></nav>';
   if (st && rkTab < 3) { el.innerHTML = st; return; }
+  if (rkTab >= 4) hxGet();
+  if (rkTab === 6) { el.innerHTML = sexSeg + hxSeasons(rkSex); $("#rk-sub").textContent = ""; return; }
+  if (rkTab === 7) { el.innerHTML = hxMeets(); $("#rk-sub").textContent = ""; return; }
   if (rkTab === 4) {
     const R = S.recs[rkSex === "W" ? "girls" : "boys"], evs = (R && R.events) || []; recEv = recSel ? evs.findIndex(e => e.t === recSel.t) : -1; if (recEv < 0) { const k = recSel ? recSel.k : rkEv; recEv = k ? evs.findIndex(e => recKey(e.t) === k) : -1; } if (recEv < 0) recEv = 0; const E = evs[recEv], q = recQ.trim();
     h = sexSeg + (E ? '<section class="card"><div class="form" style="margin-top:0"><input type="search" id="rec-q" placeholder="Search by name" aria-label="Search by name" autocomplete="off" value="' + esc(recQ) + '"><label id="rec-evl"' + (q ? " hidden" : "") + '>Event<select id="rec-ev">' + evs.map((e, i) => '<option value="' + i + '"' + (i === recEv ? " selected" : "") + '>' + esc(e.t) + '</option>').join("") + '</select></label></div><div id="rec-tm">' + recTmSeg(E) + '</div><div id="rec-list" style="margin-top:10px">' + recList(E) + '</div></section>' : '<div class="status">School records aren\'t loaded yet.</div>');
@@ -1669,7 +1680,7 @@ function renderRanks(){
   }
   if (rkTab === 5) {
     const H = S.recs.honors, L = ((H && H.rows) || []).filter(r => r.s === rkSex), ord = p => !p ? "" : p === 2 ? '<span class="md m2">Runner up</span>' : (p < 4 ? '<span class="md m' + p + '">' : "") + p + ((p % 100 - p % 10 !== 10 && ["th", "st", "nd", "rd"][p % 10]) || "th") + (p < 4 ? "</span>" : "");
-    h = sexSeg + (H ? '<section class="card">' + (L.length ? '<div class="scroll hon" style="margin-top:0"><table class="wide fit"><thead><tr><th>Year</th><th>Athlete</th><th>Event</th><th>League</th><th>CIF</th><th>Finals</th><th>Masters</th><th>State</th></tr></thead><tbody>' + L.map(r => '<tr' + tmGo(byName(r.n)) + '><td class="num">' + esc(r.y) + '</td><td>' + esc(r.n) + (r.r ? '<span class="met">' + esc(r.r) + '</span>' : "") + '</td><td>' + esc(r.e) + '</td><td>' + (r.lg === 1 ? '<span class="chip hc" style="margin:0">Champ</span>' : ord(r.lg)) + '</td><td>' + (r.cif ? '<span class="chip hf" style="margin:0">CIF</span>' : "") + '</td><td class="num">' + ord(r.f) + '</td><td class="num">' + ord(r.ms) + '</td><td class="num">' + ord(r.st) + '</td></tr>').join("") + '</tbody></table></div>' : '<div class="status">No marks</div>') + '</section>' : '<div class="status">This list isn\'t loaded yet.</div>');
+    h = sexSeg + (H ? '<section class="card">' + (L.length ? '<div class="scroll hon" style="margin-top:0"><table class="wide fit"><thead><tr><th>Year</th><th>Athlete</th><th>Event</th><th>League</th><th>CIF</th><th>Finals</th><th>Masters</th><th>State</th></tr></thead><tbody>' + L.map(r => '<tr' + nameGo(r.n, r.s, r.y) + '><td class="num">' + esc(r.y) + '</td><td>' + esc(r.n) + (r.r ? '<span class="met">' + esc(r.r) + '</span>' : "") + '</td><td>' + esc(r.e) + '</td><td>' + (r.lg === 1 ? '<span class="chip hc" style="margin:0">Champ</span>' : ord(r.lg)) + '</td><td>' + (r.cif ? '<span class="chip hf" style="margin:0">CIF</span>' : "") + '</td><td class="num">' + ord(r.f) + '</td><td class="num">' + ord(r.ms) + '</td><td class="num">' + ord(r.st) + '</td></tr>').join("") + '</tbody></table></div>' : '<div class="status">No marks</div>') + '</section>' : '<div class="status">This list isn\'t loaded yet.</div>');
     el.innerHTML = h; $("#rk-sub").textContent = H && H.asof ? "As of " + fmtD(parseD(H.asof)) : ""; return;
   }
   if (rkTab === 0) {
@@ -1693,6 +1704,120 @@ function renderRanks(){
   }
   el.innerHTML = h; $("#rk-sub").textContent = a ? "Your rows are highlighted" : "";
 }
+
+/* ---------------- results history (profiles, meets, seasons) ---------------- */
+const HXO = ["100","200","400","800","1600","MILE","3200","HH","300H","4x100","4x200","4x400","4x800","SMR800","SMR1600","DMR","HJ","PV","LJ","TJ","SP","SP10","DT"];
+const HXN = {"100":"100 m","200":"200 m","400":"400 m","800":"800 m","1600":"1600 m",MILE:"Mile","3200":"3200 m","300H":"300 hurdles","4x100":"4x100 relay","4x200":"4x200 relay","4x400":"4x400 relay","4x800":"4x800 relay",SMR800:"Sprint medley 800",SMR1600:"Sprint medley 1600",DMR:"Distance medley",HJ:"High jump",PV:"Pole vault",LJ:"Long jump",TJ:"Triple jump",SP:"Shot put",SP10:"Shot put 10 lb",DT:"Discus"};
+const HXF = new Set(["HJ","PV","LJ","TJ","SP","SP10","DT"]), hxRel = e => /^4x|^SMR|^DMR$/.test(e);
+const hxN = (e, s) => e === "HH" ? (s === "W" ? "100 hurdles" : "110 hurdles") : HXN[e] || e;
+function hxV(e, m){ m = String(m == null ? "" : m).trim(); if (!m || !/\d/.test(m)) return null;
+  if (HXF.has(e)) { const n = m.match(/\d+(?:\.\d+)?/g); return n ? (+n[0]) * 12 + (n.length > 1 ? +n[1] : 0) : null; }
+  const t = m.match(/^(?:(\d+):)?(\d+(?:\.\d+)?)/); return t ? (+(t[1] || 0)) * 60 + (+t[2]) : null; }
+const hxBt = (e, a, b) => HXF.has(e) ? a > b : a < b;
+const hxMet = (e, m) => { if (!HXF.has(e)) return ""; const v = hxV(e, m); return v > 0 ? '<span class="met">' + metric(v) + '</span>' : ""; };
+const hxOrd = p => p ? p + ((p % 100 - p % 10 !== 10 && ["th", "st", "nd", "rd"][p % 10]) || "th") : "";
+const hxDt = d => d ? fmtD(parseD(d)) : "";
+let HX = null, hxP = null, hxErr = "", hxYr = null, hxEv = "100", hxMyr = null, hxMsg = "", hxFS = "W", hxFE = "100", hxFMn = "";
+const hxGuest = () => document.body.classList.contains("jag-guest");
+function hxIdx(d){
+  const A = {}, M = {}, NM = {};
+  (d.a || []).forEach(x => { const a = {id: x[0], n: x[1], s: x[2], cls: x[3], r: []}; A[a.id] = a; const k = String(a.n).toLowerCase() + "|" + a.s; (NM[k] = NM[k] || []).push(a); });
+  (d.m || []).forEach(x => { M[x[0]] = {id: x[0], n: x[1], d: x[2] || "", yr: x[3], k: x[4] || "", r: []}; });
+  const R = (d.r || []).map(x => ({id: x[0], m: x[1], a: x[2], s: x[3], ev: x[4], mark: x[5], w: x[6] || "", pl: x[7], rnd: x[8] || "", lvl: x[9] || "", gr: x[10], team: x[11] || "", v: hxV(x[4], x[5])})).filter(r => M[r.m]);
+  const ck = r => { const m = M[r.m]; return m.yr + "|" + (m.d || "9999") + "|" + String(m.id).padStart(6, "0") + "|" + String(r.id).padStart(9, "0"); };
+  R.forEach(r => { r.k = ck(r); r.yr = M[r.m].yr; }); R.sort((x, y) => x.k < y.k ? -1 : x.k > y.k ? 1 : 0);
+  R.forEach(r => { M[r.m].r.push(r); if (r.a && A[r.a]) A[r.a].r.push(r); });
+  Object.values(A).forEach(a => { const pb = {}, sb = {};
+    a.r.forEach(r => { if (!(r.v > 0)) return; const e = r.ev, ky = e + "|" + r.yr;
+      if (pb[e] == null || hxBt(e, r.v, pb[e])) { r.pr = pb[e] == null || r.v !== pb[e]; pb[e] = r.v; }
+      if (sb[ky] == null || hxBt(e, r.v, sb[ky])) { if (!r.pr) r.sb = true; sb[ky] = r.v; } }); });
+  const yrs = [...new Set(Object.values(M).map(m => m.yr))].sort((x, y) => y - x);
+  return {A, M, R, NM, yrs};
+}
+function hxGet(){ if (HX || hxP || !(window.JAG && JAG.history)) return;
+  hxP = JAG.history().then(d => { HX = hxIdx(d); hxErr = ""; if (hxYr == null) hxYr = HX.yrs[0]; if (hxMyr == null) hxMyr = HX.yrs[0]; }, x => { hxErr = (x && x.message) || "error"; }).then(() => { hxP = null; hxRe(); }); }
+function hxRe(){ if (hxGuest()) { if (typeof renderGuest === "function") renderGuest(); } else renderCur(); }
+const hxWait = () => { hxGet(); return '<div class="status">' + (hxErr ? "Couldn't load the results history. Pull down to refresh." : "Loading…") + '</div>'; };
+function hxFind(n, s, y){ if (!HX || !n) return null; const L = HX.NM[String(n).trim().toLowerCase() + "|" + s]; if (!L) return null; y = parseInt(y, 10);
+  return (y && L.find(a => a.cls && y >= a.cls - 4 && y <= a.cls)) || L[L.length - 1]; }
+const hxL = t => hxGuest() ? ' data-ghx="' + t + '" style="cursor:pointer"' : ' data-go="hx-' + t + '" style="cursor:pointer"';
+function hxAL(a){ if (!a) return ""; if (!hxGuest()) { const x = actives().find(z => z.s === a.s && z.n.toLowerCase() === String(a.n).toLowerCase()); if (x) return tmGo(x); } return hxL("a" + a.id); }
+function nameGo(n, s, y){ if (!hxGuest()) { const x = byName(n); if (x) return tmGo(x); } return hxAL(hxFind(n, s, y)); }
+const hxMk = r => esc(r.mark) + (r.w ? ' <small style="display:inline;font-weight:400">' + esc(r.w) + '</small>' : "") + (r.pr ? ' <span class="chip">PR</span>' : r.sb ? ' <span class="chip">SB</span>' : "") + hxMet(r.ev, r.mark);
+function hxChart(e, L){
+  const P = L.filter(r => r.v > 0); if (P.length < 2) return "";
+  const W = 300, H = 64, pad = 6, vs = P.map(r => r.v), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1, f = HXF.has(e);
+  const X = i => 34 + i * (W - 40) / (P.length - 1), Y = v => pad + (f ? (hi - v) : (v - lo)) / span * (H - 2 * pad);
+  const best = f ? hi : lo, worst = f ? lo : hi, lab = v => f ? fmtField(v) : fmtTime(v, v < 60 ? 2 : 1);
+  let ticks = ""; P.forEach((r, i) => { if (i && r.yr !== P[i - 1].yr) ticks += '<line x1="' + X(i - .5) + '" x2="' + X(i - .5) + '" y1="0" y2="' + H + '" stroke="var(--line)"/>'; });
+  const yl = [...new Set(P.map(r => r.yr))];
+  return '<div class="hxch"><b>' + esc(hxN(e, P[0].s)) + '</b><svg viewBox="0 0 ' + W + ' ' + (H + 14) + '" role="img" aria-label="' + esc(hxN(e, P[0].s)) + ' marks over time">' + ticks +
+    '<text x="0" y="' + (Y(best) + 4) + '" font-size="10" fill="var(--muted)">' + esc(lab(best)) + '</text><text x="0" y="' + (Y(worst) + 4) + '" font-size="10" fill="var(--muted)">' + esc(lab(worst)) + '</text>' +
+    '<polyline fill="none" stroke="var(--b1)" stroke-width="2" points="' + P.map((r, i) => X(i).toFixed(1) + "," + Y(r.v).toFixed(1)).join(" ") + '"/>' +
+    P.map((r, i) => '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(r.v).toFixed(1) + '" r="' + (r.pr ? 4 : 2.5) + '" fill="' + (r.pr ? "var(--b3)" : "var(--b1)") + '"/>').join("") +
+    yl.map(y => { const ix = P.map((r, i) => r.yr === y ? i : -1).filter(i => i >= 0), cx = (X(ix[0]) + X(ix[ix.length - 1])) / 2; return '<text x="' + cx + '" y="' + (H + 12) + '" font-size="10" text-anchor="middle" fill="var(--muted)">' + y + '</text>'; }).join("") + '</svg></div>';
+}
+function hxAthBody(a){
+  const evs = HXO.filter(e => !hxRel(e) && a.r.some(r => r.ev === e && r.v > 0)), yrs = [...new Set(a.r.map(r => r.yr))].sort((x, y) => y - x);
+  const bestIn = (e, y) => a.r.filter(r => r.ev === e && r.v > 0 && (y == null || r.yr === y)).reduce((b, r) => !b || hxBt(e, r.v, b.v) ? r : b, null);
+  let h = '<section class="card"><h3>Bests</h3>' + (evs.length ? '<div class="scroll"><table class="wide num fit"><thead><tr><th>Event</th><th>PR</th>' + yrs.map(y => '<th>' + y + '</th>').join("") + '</tr></thead><tbody>' + evs.map(e => { const p = bestIn(e);
+    return '<tr><td>' + esc(hxN(e, a.s)) + '</td><td><b>' + esc(p.mark) + '</b>' + hxMet(e, p.mark) + '</td>' + yrs.map(y => { const b = bestIn(e, y); return '<td>' + (b ? esc(b.mark) + hxMet(e, b.mark) : "") + '</td>'; }).join("") + '</tr>'; }).join("") + '</tbody></table></div>' : '<div class="status">No marks</div>') + '</section>';
+  const ch = evs.map(e => hxChart(e, a.r.filter(r => r.ev === e))).filter(Boolean);
+  if (ch.length) h += '<section class="card"><h3>Progress</h3>' + ch.join("") + '</section>';
+  h += '<section class="card"><h3>Meet history</h3>' + yrs.map(y => { const ms = [...new Set(a.r.filter(r => r.yr === y).map(r => r.m))].map(id => HX.M[id]).sort((p, q) => (q.d || "0") < (p.d || "0") ? -1 : 1);
+    return '<div class="tmday"><b>' + y + '</b>' + ms.map(m => '<div class="hxm"' + hxL("m" + m.id) + '><small>' + (m.d ? hxDt(m.d) + " · " : "") + esc(m.n) + '</small>' + a.r.filter(r => r.m === m.id).map(r => '<div class="li"><span>' + esc(hxN(r.ev, a.s)) + (r.pl || r.rnd ? '<small>' + [hxOrd(r.pl), r.rnd].filter(Boolean).map(esc).join(" · ") + '</small>' : "") + '</span><span class="r"><b class="num">' + hxMk(r) + '</b></span></div>').join("") + '</div>').join("") + '</div>'; }).join("") + '</section>';
+  return h;
+}
+function hxAthPage(id){ const a = HX && HX.A[id]; if (!a) return HX ? '<div class="status">Not found</div>' : hxWait();
+  const gr = a.r.filter(r => r.gr).slice(-1)[0];
+  return '<section class="card"><div class="who"><div class="av">' + esc(a.n.split(" ").map(x => x[0]).join("").slice(0, 2)) + '</div><div><b>' + esc(a.n) + '</b><span>' + [a.s === "W" ? "Girls" : "Boys", a.cls ? "Class of " + a.cls : gr ? "Grade " + gr.gr + " in " + gr.yr : ""].filter(Boolean).join(" · ") + '</span></div></div></section>' + hxAthBody(a); }
+const hxCoach = () => !hxGuest() && !viewAs && window.JAG && JAG.me && JAG.me.role === "coach";
+function hxMeetPage(id){ const m = HX && HX.M[id]; if (!m) return HX ? '<div class="status">Not found</div>' : hxWait();
+  let h = '<section class="card"><h3>' + esc(m.n) + '</h3><p class="lede">' + (m.d ? DOWF[parseD(m.d).getDay()] + ", " + hxDt(m.d) + ", " + m.yr : m.yr) + '</p></section>', co = hxCoach();
+  ["W", "M"].forEach(s => HXO.forEach(e => { const L = m.r.filter(r => r.s === s && r.ev === e); if (!L.length) return;
+    L.sort((p, q) => (p.rnd || "").localeCompare(q.rnd || "") || (p.pl || 99) - (q.pl || 99) || (p.v > 0 ? 0 : 1) - (q.v > 0 ? 0 : 1) || (HXF.has(e) ? q.v - p.v : p.v - q.v));
+    h += '<section class="card"><h3>' + (s === "W" ? "Girls " : "Boys ") + esc(hxN(e, s)) + '</h3>' + L.map(r => { const a = r.a && HX.A[r.a];
+      return '<div class="rank"' + (a ? hxAL(a) : "") + '><span class="n">' + (r.pl || "") + '</span><span>' + esc(a ? a.n : r.team || "Relay") + '<small>' + [r.gr ? "Grade " + r.gr : "", r.lvl, r.rnd].filter(Boolean).map(esc).join(" · ") + '</small></span><span class="m">' + hxMk(r) + (co ? ' <button type="button" class="btn ghost small" data-hxdel="' + r.id + '" aria-label="Remove">×</button>' : "") + '</span></div>'; }).join("") + '</section>'; }));
+  if (!m.r.length) h += '<div class="status">No marks</div>';
+  if (co) h += hxForm(m);
+  return h; }
+function hxForm(m){
+  const ms = m ? [] : Object.values(HX.M).filter(x => x.yr === hxMyr).sort((p, q) => (q.d || "") < (p.d || "") ? -1 : 1);
+  return '<section class="card"><h3>Add a result</h3><form class="form" id="hx-form" autocomplete="off"' + (m ? ' data-meet="' + m.id + '"' : '') + '>' +
+    (m ? "" : '<label>Meet<select id="hx-fm"><option value="">New meet</option>' + ms.map(x => '<option value="' + x.id + '"' + (hxFMn && x.n.toLowerCase() === hxFMn ? " selected" : "") + '>' + esc(x.n) + (x.d ? " · " + hxDt(x.d) : "") + '</option>').join("") + '</select></label><div class="two" id="hx-fnew"' + (hxFMn && ms.some(x => x.n.toLowerCase() === hxFMn) ? " hidden" : "") + '><label>Meet name<input type="text" id="hx-fmn"></label><label>Date<input type="date" id="hx-fmd" value="' + iso(TODAY) + '"></label></div>') +
+    '<div class="two"><label>Team<select id="hx-fs"><option value="W">Girls</option><option value="M"' + (hxFS === "M" ? " selected" : "") + '>Boys</option></select></label><label>Event<select id="hx-fe">' + HXO.map(e => '<option value="' + e + '"' + (e === hxFE ? " selected" : "") + '>' + esc(HXN[e] || "Hurdles") + '</option>').join("") + '</select></label></div>' +
+    '<label>Athlete<input type="text" id="hx-fn" list="hx-names"></label><datalist id="hx-names">' + [...new Set(Object.values(HX.A).map(a => a.n).concat(actives().map(a => a.n)))].sort().map(n => '<option value="' + esc(n) + '">').join("") + '</datalist>' +
+    '<div class="two"><label>Mark<input type="text" id="hx-fk" placeholder="12.84, 2:28.10 or 18-6.5"></label><label>Place<input type="number" id="hx-fp" min="1"></label></div>' +
+    '<div class="two"><label>Wind<input type="text" id="hx-fw" inputmode="decimal"></label><label>Round<input type="text" id="hx-fr"></label></div>' +
+    '<button class="btn" type="submit">Add</button><div class="msg ok" id="hx-fmsg">' + esc(hxMsg) + '</div></form></section>'; }
+function hxMeets(){ if (!HX) return hxWait();
+  const ms = Object.values(HX.M).filter(m => m.yr === hxMyr).sort((p, q) => (q.d || "") < (p.d || "") ? -1 : 1);
+  return '<section class="card"><div class="form" style="margin-top:0"><label>Season<select id="hx-myr">' + HX.yrs.map(y => '<option' + (y === hxMyr ? " selected" : "") + '>' + y + '</option>').join("") + '</select></label></div><div style="margin-top:10px">' +
+    (ms.map(m => '<div class="li"' + hxL("m" + m.id) + '><span><b>' + esc(m.n) + '</b>' + (m.d ? '<small>' + DOW[parseD(m.d).getDay()] + ", " + hxDt(m.d) + '</small>' : "") + '</span><span class="r num">' + m.r.length + '</span></div>').join("") || '<div class="status">No meets</div>') + '</div></section>' + (hxCoach() ? hxForm(null) : ""); }
+function hxSeasons(s){ if (!HX) return hxWait();
+  const yr = hxYr, inY = HX.R.filter(r => r.yr === yr && r.s === s && r.v > 0), evs = HXO.filter(e => inY.some(r => r.ev === e)); if (evs.length && !evs.includes(hxEv)) hxEv = evs[0];
+  const L = inY.filter(r => r.ev === hxEv), top = []; if (hxRel(hxEv)) top.push(...L); else { const b = {}; L.forEach(r => { if (!b[r.a] || hxBt(hxEv, r.v, b[r.a].v)) b[r.a] = r; }); top.push(...Object.values(b)); }
+  top.sort((p, q) => HXF.has(hxEv) ? q.v - p.v : p.v - q.v);
+  return '<section class="card"><div class="form" style="margin-top:0"><div class="two"><label>Season<select id="hx-yr">' + HX.yrs.map(y => '<option' + (y === yr ? " selected" : "") + '>' + y + '</option>').join("") + '</select></label><label>Event<select id="hx-ev">' + evs.map(e => '<option value="' + e + '"' + (e === hxEv ? " selected" : "") + '>' + esc(hxN(e, s)) + '</option>').join("") + '</select></label></div></div><div style="margin-top:10px">' +
+    (top.map((r, i) => { const a = r.a && HX.A[r.a], m = HX.M[r.m]; return '<div class="rank"' + (a ? hxAL(a) : hxL("m" + m.id)) + '><span class="n">' + (i + 1) + '</span><span>' + esc(a ? a.n : r.team || "Relay") + '<small>' + [r.gr ? "Grade " + r.gr : "", m.n].filter(Boolean).map(esc).join(" · ") + '</small></span><span class="m">' + esc(r.mark) + (r.w ? ' <small style="display:inline;font-weight:400">' + esc(r.w) + '</small>' : "") + hxMet(r.ev, r.mark) + '</span></div>'; }).join("") || '<div class="status">No marks</div>') + '</div></section>'; }
+let hxCur = "";
+function renderHx(){ const el = $("#hx-body"); if (!el) return; el.innerHTML = hxCur[0] === "m" ? hxMeetPage(+hxCur.slice(1)) : hxAthPage(+hxCur.slice(1)); }
+document.addEventListener("change", e => { const id = e.target.id; if (!/^hx-(yr|ev|myr|fm|fs)$/.test(id)) return;
+  if (id === "hx-yr") hxYr = +e.target.value; else if (id === "hx-ev") hxEv = e.target.value; else if (id === "hx-myr") hxMyr = +e.target.value;
+  else if (id === "hx-fm") { $("#hx-fnew").hidden = !!e.target.value; hxFMn = e.target.value ? HX.M[e.target.value].n.toLowerCase() : ""; return; } else { hxFS = e.target.value; return; } hxRe(); });
+document.addEventListener("change", e => { if (e.target.id === "hx-fe") hxFE = e.target.value; });
+document.addEventListener("click", async e => { const b = e.target.closest("[data-hxdel]"); if (!b || !hxCoach()) return; e.preventDefault(); e.stopPropagation();
+  if (!confirm("Remove this result?")) return; b.disabled = true;
+  try { await JAG.historyDel(+b.dataset.hxdel); HX = null; hxGet(); } catch (x) { b.disabled = false; alert(x.message); } }, true);
+document.addEventListener("submit", async e => { if (e.target.id !== "hx-form") return; e.preventDefault(); const f = e.target, v = id => (f.querySelector("#" + id) || {}).value || "";
+  const ev = v("hx-fe"), raw = v("hx-fk").trim(), msg = $("#hx-fmsg"), val = hxV(ev, raw); hxMsg = "";
+  if (!(val > 0) && !/^(DQ|DNF|DNS|NH|FOUL|NM)$/i.test(raw)) { msg.className = "msg err"; msg.textContent = "Check the mark."; return; }
+  const mark = HXF.has(ev) && val > 0 ? fmtField(val) : raw, w = v("hx-fw").trim(), wn = parseFloat(w);
+  const r = {sex: v("hx-fs"), ev, mark, w: w && !isNaN(wn) ? (wn > 0 ? "+" : "") + wn.toFixed(1) : w, pl: v("hx-fp"), rnd: v("hx-fr").trim(), name: v("hx-fn").trim()};
+  if (f.dataset.meet) r.meet = f.dataset.meet; else if (v("hx-fm")) r.meet = v("hx-fm"); else { r.meet_name = v("hx-fmn").trim(); r.meet_d = v("hx-fmd"); hxFMn = r.meet_name.toLowerCase(); if (r.meet_d) hxMyr = +r.meet_d.slice(0, 4); }
+  const bt = f.querySelector("button[type=submit]"); bt.disabled = true;
+  try { await JAG.historyAdd(r); hxMsg = "Added " + (r.name || "relay") + " " + mark; HX = null; hxGet(); }
+  catch (x) { bt.disabled = false; msg.className = "msg err"; msg.textContent = x.message; } });
 
 /* ---------------- me (athlete view, opened from Coach) ---------------- */
 let subFlash = "";
@@ -1814,11 +1939,11 @@ let fitT = 0; const fitSoon = () => { cancelAnimationFrame(fitT); fitT = request
 const fitRoot = document.getElementById("hub") || document.body, fitOpt = { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] }, fitObs = new MutationObserver(fitSoon); fitObs.observe(fitRoot, fitOpt);
 window.addEventListener("resize", fitSoon);
 try { document.fonts.ready.then(fitSoon); document.fonts.addEventListener("loadingdone", fitSoon); } catch (e) {}
-function renderCur(){ if (curView === "today" || curView === "history") renderToday(); else if (curView === "sched") renderSchedule(); else if (curView === "ranks") renderRanks(); else if (curView === "coach") renderCoach(); else if (curView === "me") renderMe(); else if (curView === "event") renderEvent(); else if (curView === "mate") renderMate(); else if (curView === "guestset") renderGuestSet(); else if (curView === "dash") renderDash(); }
+function renderCur(){ if (curView === "today" || curView === "history") renderToday(); else if (curView === "sched") renderSchedule(); else if (curView === "ranks") renderRanks(); else if (curView === "coach") renderCoach(); else if (curView === "me") renderMe(); else if (curView === "event") renderEvent(); else if (curView === "mate") renderMate(); else if (curView === "hx") renderHx(); else if (curView === "guestset") renderGuestSet(); else if (curView === "dash") renderDash(); }
 function show(name){
   name = name || "today"; if (!ATHU()) landCoach(); if (ATHU()) { landAthlete(); if (name === "coach" || name === "athletes" || name === "results" || name === "groups" || name === "postplan" || name === "guestset" || name === "dash" || name.indexOf("ath-") === 0 || EMB.some(e => name === e || name.indexOf(e + "-") === 0)) name = "me"; }
   if (name !== "chat" && name.indexOf("chat-") !== 0 && window.JagChat) JagChat.hide();
-  rsEdit = rsChange = clrAsk = null; subFlash = ""; const prevView = curView; if (curView === "ranks" && name.indexOf("tm-") === 0) rkY = window.scrollY;
+  rsEdit = rsChange = clrAsk = null; subFlash = ""; const prevView = curView; if (curView === "ranks" && (name.indexOf("tm-") === 0 || name.indexOf("hx-") === 0)) rkY = window.scrollY;
   const emb = EMB.find(e => name === e || name.indexOf(e + "-") === 0), embEl = emb && document.getElementById("v-" + emb);
   EMB.forEach(e => { const el = document.getElementById("v-" + e); if (el) el.hidden = e !== emb; });
   $("#hub").hidden = !!embEl;
@@ -1826,19 +1951,21 @@ function show(name){
   let v = "today";
   if (name.indexOf("ev-") === 0 && CAL.some(e => e.id === name.slice(3))) { if (evPend != null) { evGrp = evPend; evPend = null; } else if (evId !== name.slice(3)) evGrp = ""; evId = name.slice(3); v = "event"; }
   else if (name.indexOf("tm-") === 0 && getA(name.slice(3))) { v = "mate"; curMate = name.slice(3); }
+  else if (name.indexOf("hx-") === 0 && /^[am]\d+$/.test(name.slice(3))) { v = "hx"; hxCur = name.slice(3); }
   else if (name.indexOf("ath-") === 0) { v = "athlete"; curAth = name.slice(4); $("#ap-msg").textContent = ""; renderAthletePage(); }
   else if (name === "chat" || name.indexOf("chat-") === 0) v = "chat";
   else if (TOPV.includes(name) || SUBV.includes(name)) v = name;
   if (v === "dash" && !(window.JAG && JAG.me && JAG.me.isHead)) v = "coach"; else if (v === "dash" && prevView !== "dash") loadDash();
   if (v === "me" && !viewAs) v = "coach"; if (v === "coach" && viewAs) v = "me";
-  curView = v; curSec = v === "chat" ? "chat" : v === "event" ? "sched" : v === "history" ? "today" : v === "mate" ? "ranks" : (v === "today" || v === "sched" || v === "ranks") ? v : viewAs ? "me" : "coach";
+  curView = v; curSec = v === "chat" ? "chat" : v === "event" ? "sched" : v === "history" ? "today" : v === "mate" || v === "hx" ? "ranks" : (v === "today" || v === "sched" || v === "ranks") ? v : viewAs ? "me" : "coach";
   $$(".view").forEach(s => { s.hidden = s.id !== "v-" + v; });
-  renderCur(); renderNav(); if (v === "chat" && window.JagChat) JagChat.render(name); window.scrollTo(0, v === "ranks" && prevView === "mate" ? rkY : 0);
+  renderCur(); renderNav(); if (v === "chat" && window.JagChat) JagChat.render(name); window.scrollTo(0, v === "ranks" && (prevView === "mate" || prevView === "hx") ? rkY : 0);
 }
 function go(name){ try { if (location.hash.slice(1) !== name) location.hash = name; } catch (e) {} show(name); }
 window.addEventListener("hashchange", () => show(location.hash.slice(1)));
 document.addEventListener("click", async e => {
   const t = e.target;
+  if (t.closest("[data-hxback]") && history.length > 1) { e.preventDefault(); history.back(); return; }
   const gg = t.closest("[data-go]"); if (gg && !t.closest("a,button")) { go(gg.dataset.go); return; }
   const rb = t.closest("[data-rsvp]"); if (rb && viewAs) { const id = rb.closest("[data-ev]").dataset.ev, ans = rb.dataset.rsvp; rsEdit = {ev: id, a: ans}; renderCur(); const w = $(".rs-why"); if (w) w.focus(); return; }
   if (t.closest("[data-rsconfirm]") && viewAs && rsEdit) { const ed = rsEdit; rsEdit = rsChange = null; await setRS(ed.ev, viewAs, {a: "going", why: ""}); renderCur(); return; }
@@ -1891,7 +2018,7 @@ document.addEventListener("toggle", e => { const d = e.target; if (d && d.matche
 /* ---------------- guest view (no account; data from guest_view only) ---------------- */
 const GLINKS = [["Instagram", "https://www.instagram.com/jvhs_trackandfield/"], ["Linktree", "https://linktr.ee/coachgarcia.kevin"]];
 const GKIND = {practice: "Practice day", meeting: "Meeting day", meet: "Meet day", off: "No practice"};
-let GV = null, gSex = "W", gTab = 0, gEv = 0, gTm = "A", gPrev = false;
+let GV = null, gSex = "W", gTab = 0, gEv = 0, gTm = "A", gPrev = false, gHx = null, gHxS = [];
 const gDay = () => (GV && /^\d{4}-\d\d-\d\d$/.test(GV.d || "") ? GV.d : iso(TODAY));
 const gMeetOn = d => MEETS.find(m => m[3] !== "key" && d >= m[0] && d <= (m[4] || m[0]));
 function gKind(){
@@ -1909,22 +2036,24 @@ const gFld = E => /Jump|Vault|Shot|Discus/.test(E.t);
 const gRows = E => { const allR = E.a || E.rows || []; return gFld(E) || gTm === "F" ? (E.rows || []) : gTm === "H" ? allR.filter(r => /[ch]$/.test(r.m)) : allR; };
 function gRecords(){
   const R = GV.records || {}, sexSeg = '<nav class="seg">' + [["W", "Girls"], ["M", "Boys"]].map(x => '<a href="#" data-gsex="' + x[0] + '"' + (gSex === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>').join("") + '</nav>';
-  let h = '<section class="card"><h3>Records</h3><div class="tabs">' + ["Records", "CIF & League"].map((t, i) => '<button type="button" data-gtab="' + i + '" aria-selected="' + (i === gTab) + '">' + t + '</button>').join("") + '</div><div style="margin-top:12px">' + sexSeg + '</div>';
+  let h = '<section class="card"><h3>Records</h3><div class="tabs">' + ["Records", "CIF & League", "Seasons", "Meets"].map((t, i) => '<button type="button" data-gtab="' + i + '" aria-selected="' + (i === gTab) + '">' + t + '</button>').join("") + '</div>' + (gTab === 3 ? "" : '<div style="margin-top:12px">' + sexSeg + '</div>');
+  if (gTab >= 2) return h + '</section>' + (gTab === 2 ? hxSeasons(gSex) : hxMeets());
   if (gTab === 0) {
     const L = R[gSex === "W" ? "girls" : "boys"], evs = (L && L.events) || [], E = evs[gEv] || evs[0];
     if (!E) return h + '<div class="status">No marks</div></section>';
     h += '<div class="form"><label>Event<select id="g-ev">' + evs.map((e, i) => '<option value="' + i + '"' + (e === E ? " selected" : "") + '>' + esc(e.t) + '</option>').join("") + '</select></label></div>';
     if (!gFld(E)) h += '<nav class="seg" style="margin-top:10px">' + [["A", "All"], ["F", "FAT only"], ["H", "HT only"]].map(x => '<a href="#" data-gtm="' + x[0] + '"' + (gTm === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>').join("") + '</nav>';
     const rows = gRows(E);
-    h += '<div style="margin-top:10px">' + (rows.map((r, i) => '<div class="rank"><span class="n">' + (i + 1) + '</span><span>' + esc(r.n) + '<small>' + esc(r.y) + (r.mt ? " · " + esc(r.mt) : "") + '</small></span><span class="m">' + esc(r.m) + (r.w ? ' <small style="display:inline;font-weight:400">' + esc(r.w) + '</small>' : "") + (gFld(E) ? met("LJ", r.m) : "") + '</span></div>').join("") || '<div class="status">No marks</div>') + '</div>';
+    h += '<div style="margin-top:10px">' + (rows.map((r, i) => '<div class="rank"' + nameGo(r.n, gSex, r.y) + '><span class="n">' + (i + 1) + '</span><span>' + esc(r.n) + '<small>' + esc(r.y) + (r.mt ? " · " + esc(r.mt) : "") + '</small></span><span class="m">' + esc(r.m) + (r.w ? ' <small style="display:inline;font-weight:400">' + esc(r.w) + '</small>' : "") + (gFld(E) ? met("LJ", r.m) : "") + '</span></div>').join("") || '<div class="status">No marks</div>') + '</div>';
     return h + (L && L.asof ? '<p class="fine">As of ' + fmtD(parseD(L.asof)) + '</p>' : "") + '</section>';
   }
   const H = R.honors, L = ((H && H.rows) || []).filter(r => r.s === gSex), ord = p => !p ? "" : p === 2 ? '<span class="md m2">Runner up</span>' : (p < 4 ? '<span class="md m' + p + '">' : "") + p + ((p % 100 - p % 10 !== 10 && ["th", "st", "nd", "rd"][p % 10]) || "th") + (p < 4 ? "</span>" : "");
-  h += L.length ? '<div class="scroll hon"><table class="wide fit"><thead><tr><th>Year</th><th>Athlete</th><th>Event</th><th>League</th><th>CIF</th><th>Finals</th><th>Masters</th><th>State</th></tr></thead><tbody>' + L.map(r => '<tr><td class="num">' + esc(r.y) + '</td><td>' + esc(r.n) + (r.r ? '<span class="met">' + esc(r.r) + '</span>' : "") + '</td><td>' + esc(r.e) + '</td><td>' + (r.lg === 1 ? '<span class="chip hc" style="margin:0">Champ</span>' : ord(r.lg)) + '</td><td>' + (r.cif ? '<span class="chip hf" style="margin:0">CIF</span>' : "") + '</td><td class="num">' + ord(r.f) + '</td><td class="num">' + ord(r.ms) + '</td><td class="num">' + ord(r.st) + '</td></tr>').join("") + '</tbody></table></div>' : '<div class="status">No marks</div>';
+  h += L.length ? '<div class="scroll hon"><table class="wide fit"><thead><tr><th>Year</th><th>Athlete</th><th>Event</th><th>League</th><th>CIF</th><th>Finals</th><th>Masters</th><th>State</th></tr></thead><tbody>' + L.map(r => '<tr' + nameGo(r.n, r.s, r.y) + '><td class="num">' + esc(r.y) + '</td><td>' + esc(r.n) + (r.r ? '<span class="met">' + esc(r.r) + '</span>' : "") + '</td><td>' + esc(r.e) + '</td><td>' + (r.lg === 1 ? '<span class="chip hc" style="margin:0">Champ</span>' : ord(r.lg)) + '</td><td>' + (r.cif ? '<span class="chip hf" style="margin:0">CIF</span>' : "") + '</td><td class="num">' + ord(r.f) + '</td><td class="num">' + ord(r.ms) + '</td><td class="num">' + ord(r.st) + '</td></tr>').join("") + '</tbody></table></div>' : '<div class="status">No marks</div>';
   return h + '</section>';
 }
 function renderGuest(){
-  const el = $("#v-guest"); if (!el || !GV) return;
+  const el = $("#v-guest"); if (!el || !GV) return; hxGet();
+  if (gHx) { el.innerHTML = '<div class="gbar"><button class="btn ghost small" type="button" data-ghxback="1">Back</button></div>' + (gHx[0] === "m" ? hxMeetPage(+gHx.slice(1)) : hxAthPage(+gHx.slice(1))); return; }
   const d = gDay(), dt = parseD(d), k = gKind(), mt = k === "meet" ? gMeetOn(d) : null;
   let h = '<div class="gbar">' + (gPrev ? '<button class="btn ghost small" type="button" data-gback="1">Back</button>' : '<button class="btn ghost small" type="button" data-gsignin="1">Sign in</button>') + '</div>';
   h += '<section class="hero"><div class="glogo" role="img" aria-label="Jaguars"></div><div class="eyebrow">Jurupa Valley High School</div><h2>Jaguars Track &amp; Field</h2>' + (GV.line ? '<p>' + esc(GV.line) + '</p>' : '<p class="ph">[Your line here]</p>') + '</section>';
@@ -1942,11 +2071,12 @@ function renderGuest(){
   el.innerHTML = h;
   const lg = $(".glogo", el); if (lg) { const u = "url(" + LOGO_W + ")"; lg.style.webkitMaskImage = u; lg.style.maskImage = u; }
 }
-window.JAGGUEST = { open(data, o){ GV = data || {}; gEv = 0; gPrev = !!(o && o.preview); document.body.classList.add("jag-guest"); renderGuest(); window.scrollTo(0, 0); } };
+window.JAGGUEST = { open(data, o){ GV = data || {}; gEv = 0; gHx = null; gHxS = []; gPrev = !!(o && o.preview); document.body.classList.add("jag-guest"); renderGuest(); window.scrollTo(0, 0); } };
 document.addEventListener("click", e => {
   if (!document.body.classList.contains("jag-guest")) return;
-  const t = e.target, x = t.closest("[data-gsex],[data-gtab],[data-gtm],[data-gsignin],[data-gjoin],[data-gback]"); if (!x) return;
+  const t = e.target, x = t.closest("[data-gsex],[data-gtab],[data-gtm],[data-gsignin],[data-gjoin],[data-gback],[data-ghx],[data-ghxback]"); if (!x) return;
   e.preventDefault();
+  if (x.dataset.ghx || x.dataset.ghxback) { if (x.dataset.ghx) { gHxS.push([gHx, window.scrollY]); gHx = x.dataset.ghx; renderGuest(); window.scrollTo(0, 0); } else { const p = gHxS.pop() || [null, 0]; gHx = p[0]; renderGuest(); window.scrollTo(0, p[1]); } return; }
   if (x.dataset.gback) { gPrev = false; document.body.classList.remove("jag-guest"); go("guestset"); return; }
   if (gPrev && (x.dataset.gjoin || x.dataset.gsignin)) return;
   if (x.dataset.gsex) { gSex = x.dataset.gsex; gEv = 0; }
