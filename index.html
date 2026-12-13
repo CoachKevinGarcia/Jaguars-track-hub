@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-13.3";
+window.JAG_BUILD = "2026-12-13.4";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -376,6 +376,32 @@ window.JAG_BUILD = "2026-12-13.3";
 #hub .rs3.rs2{grid-template-columns:1fr 1fr}
 #hub .met{display:block;color:var(--muted);font-size:12.5px;font-weight:400}
 #hub .rank .m{text-align:right}
+#hub,#v-roll{overflow-x:clip}
+@keyframes swInL{from{transform:translateX(32%);opacity:0}to{transform:none;opacity:1}}
+@keyframes swInR{from{transform:translateX(-32%);opacity:0}to{transform:none;opacity:1}}
+.sw-in-l{animation:swInL .22s cubic-bezier(.2,.7,.3,1)}
+.sw-in-r{animation:swInR .22s cubic-bezier(.2,.7,.3,1)}
+@media (prefers-reduced-motion:reduce){.sw-in-l,.sw-in-r{animation:none}}
+#hub .hxhd{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#hub .hxhd .btn{flex:none}
+#hub .hxyr{border-top:1px solid var(--line)}
+#hub .hxhd + .hxyr{margin-top:10px}
+#hub .hxyr > summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;min-height:44px}
+#hub .hxyr > summary::-webkit-details-marker{display:none}
+#hub .hxyr > summary::after{content:"+";font-family:var(--body);font-weight:500;font-size:24px;line-height:1;color:var(--muted)}
+#hub .hxyr[open] > summary::after{content:"\2013"}
+#hub .hxyr > summary small{display:block;font-family:var(--body);font-weight:500;font-size:13.5px;letter-spacing:0;text-transform:none;color:var(--muted);margin-top:2px}
+#hub .hxyr[open]{padding-bottom:6px}
+#hub .hxmt{cursor:pointer;background:var(--soft);border-radius:12px;padding:10px 12px;margin-top:8px}
+#hub .hxyr > summary + .hxmt{margin-top:0}
+#hub .hxmh{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+#hub .hxmh b{font-size:15px;font-weight:600;min-width:0}
+#hub .hxmh small{color:var(--muted);font-size:13px;white-space:nowrap}
+#hub .hxmt .li{padding:6px 0;min-height:0;border-top:1px solid var(--line);font-size:15px}
+#hub .hxmt .hxmh + .li{margin-top:6px}
+#hub .hxmt .li small{display:block;color:var(--muted);font-size:12.5px}
+#hub .hxbt th small{display:block;font-family:var(--body);font-weight:500;font-size:12px;letter-spacing:0;text-transform:none;color:var(--muted)}
+#hub .hxbt th:first-child,#hub .hxbt td:first-child{position:sticky;left:0;z-index:1;background:var(--card)}
 #hub .hxm{cursor:pointer}#hub .hxm > small{display:block;color:var(--muted);font-size:13px;margin-top:8px}#hub .hxch + .hxch{margin-top:14px}#hub .hxch b{display:block;font-size:14px;margin-bottom:2px}#hub .hxch svg{width:100%;height:auto;display:block;overflow:visible}
 #hub .pend .met{display:inline;margin-left:6px}
 #hub .mockbar{background:var(--soft);border:1px dashed var(--muted);border-radius:12px;padding:8px 12px;font-size:13.5px;color:var(--muted)}
@@ -1720,6 +1746,18 @@ const hxOrd = p => p ? p + ((p % 100 - p % 10 !== 10 && ["th", "st", "nd", "rd"]
 const hxDt = d => d ? fmtD(parseD(d)) : "";
 let HX = null, hxP = null, hxErr = "", hxYr = null, hxEv = "100", hxMyr = null, hxMsg = "", hxFS = "W", hxFE = "100", hxFMn = "";
 const hxGuest = () => document.body.classList.contains("jag-guest");
+// Grade each season: seasons where athletic.net shows one grade count most, the class year on file next, mixed seasons least.
+function hxGrades(a){
+  const by = {}, sc = {}, add = (o, w) => { sc[o] = (sc[o] || 0) + w; };
+  a.r.forEach(r => { if (r.gr) (by[r.yr] = by[r.yr] || new Set()).add(r.gr - r.yr); });
+  Object.values(by).forEach(s => s.forEach(o => add(o, s.size === 1 ? 2 : 1)));
+  if (a.cls) add(12 - a.cls, 1.5);
+  Object.keys(sc).forEach(o => Object.keys(by).forEach(y => { const g = +y + +o; if (g < 9 || g > 12) sc[o] -= 1; }));
+  const L = Object.keys(sc).map(Number).sort((p, q) => sc[q] - sc[p]);
+  a.go = L.length && !(L.length > 1 && sc[L[0]] === sc[L[1]]) ? L[0] : null;
+}
+const GRN = {9: "Freshman", 10: "Sophomore", 11: "Junior", 12: "Senior"};
+const hxGl = (a, y) => a.go == null ? "" : GRN[y + a.go] || "";
 function hxIdx(d){
   const A = {}, M = {}, NM = {};
   (d.a || []).forEach(x => { const a = {id: x[0], n: x[1], s: x[2], cls: x[3], r: []}; A[a.id] = a; [a.n].concat(x[4] || []).forEach(n => { const k = String(n).toLowerCase() + "|" + a.s; (NM[k] = NM[k] || []).push(a); }); });
@@ -1731,7 +1769,7 @@ function hxIdx(d){
   Object.values(A).forEach(a => { const pb = {}, sb = {};
     a.r.forEach(r => { if (!(r.v > 0)) return; const e = r.ev, ky = e + "|" + r.yr;
       if (pb[e] == null || hxBt(e, r.v, pb[e])) { r.pr = pb[e] == null || r.v !== pb[e]; pb[e] = r.v; }
-      if (sb[ky] == null || hxBt(e, r.v, sb[ky])) { if (!r.pr) r.sb = true; sb[ky] = r.v; } }); });
+      if (sb[ky] == null || hxBt(e, r.v, sb[ky])) { if (!r.pr) r.sb = true; sb[ky] = r.v; } }); hxGrades(a); });
   const yrs = [...new Set(Object.values(M).map(m => m.yr))].sort((x, y) => y - x);
   return {A, M, R, NM, yrs};
 }
@@ -1758,20 +1796,27 @@ function hxChart(e, L){
     P.map((r, i) => '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(r.v).toFixed(1) + '" r="' + (r.pr ? 4 : 2.5) + '" fill="' + (r.pr ? "var(--b3)" : "var(--b1)") + '"/>').join("") +
     yl.map(y => { const ix = P.map((r, i) => r.yr === y ? i : -1).filter(i => i >= 0), cx = (X(ix[0]) + X(ix[ix.length - 1])) / 2; return '<text x="' + cx + '" y="' + (H + 12) + '" font-size="8" text-anchor="middle" fill="var(--muted)">' + y + '</text>'; }).join("") + '</svg></div>';
 }
+const hxOpen = {};
 function hxAthBody(a){
   const evs = HXO.filter(e => !hxRel(e) && a.r.some(r => r.ev === e && r.v > 0)), yrs = [...new Set(a.r.map(r => r.yr))].sort((x, y) => y - x);
   const bestIn = (e, y) => a.r.filter(r => r.ev === e && r.v > 0 && (y == null || r.yr === y)).reduce((b, r) => !b || hxBt(e, r.v, b.v) ? r : b, null);
-  let h = '<section class="card"><h3>Bests</h3>' + (evs.length ? '<div class="scroll"><table class="wide num fit"><thead><tr><th>Event</th><th>PR</th>' + yrs.map(y => '<th>' + y + '</th>').join("") + '</tr></thead><tbody>' + evs.map(e => { const p = bestIn(e);
+  const op = hxOpen[a.id] || (hxOpen[a.id] = new Set(yrs.slice(0, 1))), all = yrs.every(y => op.has(y));
+  let h = '<section class="card"><h3>Bests</h3>' + (evs.length ? '<div class="scroll"><table class="wide num fit hxbt"><thead><tr><th>Event</th><th>PR</th>' + yrs.map(y => '<th>' + y + (hxGl(a, y) ? '<small>' + hxGl(a, y) + '</small>' : '') + '</th>').join("") + '</tr></thead><tbody>' + evs.map(e => { const p = bestIn(e);
     return '<tr><td>' + esc(hxN(e, a.s)) + '</td><td><b>' + esc(hxD(e, p.mark)) + '</b>' + hxMet(e, p.mark) + '</td>' + yrs.map(y => { const b = bestIn(e, y); return '<td>' + (b ? esc(hxD(e, b.mark)) + hxMet(e, b.mark) : "") + '</td>'; }).join("") + '</tr>'; }).join("") + '</tbody></table></div>' : '<div class="status">No marks</div>') + '</section>';
   const ch = evs.map(e => hxChart(e, a.r.filter(r => r.ev === e))).filter(Boolean);
   if (ch.length) h += '<section class="card"><h3>Progress</h3>' + ch.join("") + '</section>';
-  h += '<section class="card"><h3>Meet history</h3>' + yrs.map(y => { const ms = [...new Set(a.r.filter(r => r.yr === y).map(r => r.m))].map(id => HX.M[id]).sort((p, q) => (q.d || "0") < (p.d || "0") ? -1 : 1);
-    return '<div class="tmday"><b>' + y + '</b>' + ms.map(m => '<div class="hxm"' + hxL("m" + m.id) + '><small>' + (m.d ? hxDt(m.d) + " · " : "") + esc(m.n) + '</small>' + a.r.filter(r => r.m === m.id).map(r => '<div class="li"><span>' + esc(hxN(r.ev, a.s)) + (r.pl || r.rnd ? '<small>' + [hxOrd(r.pl), r.rnd].filter(Boolean).map(esc).join(" · ") + '</small>' : "") + '</span><span class="r"><b class="num">' + hxMk(r) + '</b></span></div>').join("") + '</div>').join("") + '</div>'; }).join("") + '</section>';
+  h += '<section class="card"><div class="hxhd"><h3>Meet history</h3>' + (yrs.length > 1 ? '<button type="button" class="btn ghost small" data-hxall="' + a.id + '">' + (all ? "Close all" : "Open all") + '</button>' : '') + '</div>' + yrs.map(y => { const ms = [...new Set(a.r.filter(r => r.yr === y).map(r => r.m))].map(id => HX.M[id]).sort((p, q) => (q.d || "0") < (p.d || "0") ? -1 : 1), gl = hxGl(a, y), mc = ms.length + (ms.length === 1 ? " meet" : " meets");
+    return '<details class="hxyr" data-hxa="' + a.id + '" data-hxy="' + y + '"' + (op.has(y) ? " open" : "") + '><summary><span>' + (gl ? gl + '<small>' + y + " · " + mc + '</small>' : y + '<small>' + mc + '</small>') + '</span></summary>' + ms.map(m => '<div class="hxmt"' + hxL("m" + m.id) + '><div class="hxmh"><b>' + esc(m.n) + '</b><small>' + (m.d ? hxDt(m.d) : "") + '</small></div>' + a.r.filter(r => r.m === m.id).map(r => '<div class="li"><span>' + esc(hxN(r.ev, a.s)) + (r.pl || r.rnd ? '<small>' + [hxOrd(r.pl), r.rnd].filter(Boolean).map(esc).join(" · ") + '</small>' : "") + '</span><span class="r"><b class="num">' + hxMk(r) + '</b></span></div>').join("") + '</div>').join("") + '</details>'; }).join("") + '</section>';
   return h;
 }
+document.addEventListener("toggle", e => { const d = e.target; if (!d || !d.matches || !d.matches("details.hxyr")) return; const id = +d.dataset.hxa, y = +d.dataset.hxy, op = hxOpen[id] || (hxOpen[id] = new Set());
+  if (d.open) op.add(y); else op.delete(y);
+  const card = d.closest(".card"), b = card && card.querySelector("[data-hxall]"); if (b) b.textContent = [...card.querySelectorAll("details.hxyr")].every(x => x.open) ? "Close all" : "Open all"; }, true);
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-hxall]"); if (!b) return; e.preventDefault();
+  const L = [...b.closest(".card").querySelectorAll("details.hxyr")], open = !L.every(x => x.open); L.forEach(x => { x.open = open; }); });
 function hxAthPage(id){ const a = HX && HX.A[id]; if (!a) return HX ? '<div class="status">Not found</div>' : hxWait();
-  const gr = a.r.filter(r => r.gr).slice(-1)[0];
-  return '<section class="card"><div class="who"><div class="av">' + esc(a.n.split(" ").map(x => x[0]).join("").slice(0, 2)) + '</div><div><b>' + esc(a.n) + '</b><span>' + [a.s === "W" ? "Girls" : "Boys", a.cls ? "Class of " + a.cls : gr ? "Grade " + gr.gr + " in " + gr.yr : ""].filter(Boolean).join(" · ") + '</span></div></div></section>' + hxAthBody(a); }
+  const cls = a.go != null ? 12 - a.go : a.cls;
+  return '<section class="card"><div class="who"><div class="av">' + esc(a.n.split(" ").map(x => x[0]).join("").slice(0, 2)) + '</div><div><b>' + esc(a.n) + '</b><span>' + [a.s === "W" ? "Girls" : "Boys", cls ? "Class of " + cls : ""].filter(Boolean).join(" · ") + '</span></div></div></section>' + hxAthBody(a); }
 const hxCoach = () => !hxGuest() && !viewAs && window.JAG && JAG.me && JAG.me.role === "coach";
 function hxMeetPage(id){ const m = HX && HX.M[id]; if (!m) return HX ? '<div class="status">Not found</div>' : hxWait();
   let h = '<section class="card"><h3>' + esc(m.n) + '</h3><p class="lede">' + (m.d ? DOWF[parseD(m.d).getDay()] + ", " + hxDt(m.d) + ", " + m.yr : m.yr) + '</p></section>', co = hxCoach();
@@ -1964,6 +2009,51 @@ function show(name){
 }
 function go(name){ try { if (location.hash.slice(1) !== name) location.hash = name; } catch (e) {} show(name); }
 window.addEventListener("hashchange", () => show(location.hash.slice(1)));
+/* ---------------- swipe: left/right between the bottom tabs, right to go back ---------------- */
+const swStand = () => !!(navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches));
+function swCur(){ if (document.body.classList.contains("jag-guest")) return {el: $("#v-guest"), guest: true};
+  const r = $("#v-roll"); if (r && !r.hidden) return {el: r, roll: true};
+  return {el: $("#hub .view:not([hidden])")}; }
+function swOverlay(){ const lg = document.getElementById("jag-login"), ov = document.getElementById("overlay");
+  return !!(document.getElementById("jc-sheet") || document.querySelector(".jc-viewer") || (ov && !ov.hidden) || (lg && lg.getClientRects().length)); }
+function swHScroll(t, stop){ for (let n = t; n && n !== stop && n !== document.body; n = n.parentElement) { if (n.scrollWidth > n.clientWidth + 2) { const o = getComputedStyle(n).overflowX; if (o === "auto" || o === "scroll") return true; } } return false; }
+function swTargets(c){
+  if (c.guest) { const b = gHx ? $("[data-ghxback]", c.el) : null; return {back: b ? () => b.click() : null}; }
+  if (c.roll) return {back: () => go("coach")};
+  const h = location.hash.slice(1) || "today", tabs = $$("#nav a").map(a => a.getAttribute("href").slice(1)), i = tabs.indexOf(h);
+  if (i >= 0) return {prev: i > 0 ? () => go(tabs[i - 1]) : null, next: i < tabs.length - 1 ? () => go(tabs[i + 1]) : null};
+  const b = c.el && (c.el.id === "v-chat" ? $(".jc-back[href]", c.el) : $(":scope > a.back", c.el));
+  return {back: b ? () => b.click() : null};
+}
+let sw = null, swEat = 0;
+document.addEventListener("touchstart", e => { sw = null;
+  if (e.touches.length !== 1 || swOverlay()) return;
+  const t = e.target, p = e.touches[0], c = swCur();
+  if (!c.el || !c.el.contains(t) || t.closest("input,textarea,select,[contenteditable],video,audio,.row.roll,#nav") || swHScroll(t, c.el)) return;
+  if (!swStand() && (p.clientX < 24 || p.clientX > innerWidth - 24)) return;
+  try { if (String(getSelection() || "")) return; } catch (x) {}
+  sw = {x: p.clientX, y: p.clientY, t: Date.now(), c, on: false, dx: 0}; }, {passive: true});
+document.addEventListener("touchmove", e => { if (!sw) return;
+  const p = e.touches[0], dx = p.clientX - sw.x, dy = p.clientY - sw.y;
+  if (!sw.on) {
+    if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { sw = null; return; }
+    if (Math.abs(dx) < 14 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    const T = swTargets(sw.c); sw.go = {r: T.back || T.prev || null, l: T.next || null}; sw.on = true; sw.el = sw.c.el; sw.el.style.transition = "none"; }
+  e.preventDefault(); sw.dx = dx;
+  const can = dx > 0 ? sw.go.r : sw.go.l, x = can ? dx : dx * 0.18;
+  sw.el.style.transform = "translateX(" + x + "px)"; if (can) sw.el.style.opacity = String(Math.max(.4, 1 - Math.abs(dx) / innerWidth * .7)); }, {passive: false});
+function swEnd(cancel){ const s = sw; sw = null; if (!s || !s.on) return;
+  swEat = Date.now(); const el = s.el, dx = s.dx, fn = dx > 0 ? s.go.r : s.go.l, v = Math.abs(dx) / Math.max(1, Date.now() - s.t);
+  const reset = () => { el.style.transition = el.style.transform = el.style.opacity = ""; };
+  if (cancel || !fn || !(Math.abs(dx) > Math.min(90, innerWidth * .25) || (Math.abs(dx) > 40 && v > .5))) {
+    el.style.transition = "transform .18s ease, opacity .18s ease"; el.style.transform = ""; el.style.opacity = ""; setTimeout(reset, 200); return; }
+  el.style.transition = "transform .14s ease-in, opacity .14s ease-in"; el.style.transform = "translateX(" + (dx > 0 ? 1 : -1) * innerWidth + "px)"; el.style.opacity = "0";
+  setTimeout(() => { const t0 = Date.now(), cls = dx > 0 ? "sw-in-r" : "sw-in-l"; reset(); fn();
+    (function wait(){ const n = swCur().el; if (n && (n !== el || s.c.guest)) { n.classList.remove("sw-in-l", "sw-in-r"); void n.offsetWidth; n.classList.add(cls); n.addEventListener("animationend", () => n.classList.remove(cls), {once: true}); }
+      else if (Date.now() - t0 < 500) requestAnimationFrame(wait); })(); }, 140); }
+document.addEventListener("touchend", () => swEnd(false), {passive: true});
+document.addEventListener("touchcancel", () => swEnd(true), {passive: true});
+document.addEventListener("click", e => { if (e.isTrusted && Date.now() - swEat < 350) { e.preventDefault(); e.stopPropagation(); } }, true);
 document.addEventListener("click", async e => {
   const t = e.target;
   if (t.closest("[data-hxback]") && history.length > 1) { e.preventDefault(); history.back(); return; }
