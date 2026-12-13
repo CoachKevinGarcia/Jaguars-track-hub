@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-13.8";
+window.JAG_BUILD = "2026-12-13.9";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1097,7 +1097,7 @@ function pillBar(labels, sel, onPick){
 /* ---------------- home ---------------- */
 const MEETS = [
   ["2026-11-30","First Day of Winter Track","","key"],
-  ["2027-01-09","Winter Qualifier #1","Winter qualifier · Rancho Cucamonga HS · 7:00 AM","wq"],["2027-01-16","Winter Qualifier #2","Winter qualifier · Roosevelt HS (Eastvale) · 8:00 AM","wq"],["2027-01-23","Winter Qualifier #3","Winter qualifier · Roosevelt HS (Eastvale) · 8:00 AM","wq"],["2027-01-30","Winter Qualifier #4","Winter qualifier · Yorba Linda HS · 7:00 AM","wq"],
+  ["2027-01-09","Winter Qualifier #1","Winter qualifier · Rancho Cucamonga HS · 8:00 AM","wq"],["2027-01-16","Winter Qualifier #2","Winter qualifier · Roosevelt HS (Eastvale) · 8:00 AM","wq"],["2027-01-23","Winter Qualifier #3","Winter qualifier · Roosevelt HS (Eastvale) · 8:00 AM","wq"],["2027-01-30","Winter Qualifier #4","Winter qualifier · Yorba Linda HS · 8:00 AM","wq"],
   ["2027-02-06","Winter Championship","Winter championship · Arcadia HS","champ"],["2027-02-12","Parent Meeting","","key"],["2027-02-20","Season Begins","","key"],["2027-02-22","Final Reporting Deadline","","key"],
   ["2027-02-24","vs Patriot","Non-league dual · Home · 4:00 PM","home"],["2027-02-27","Corona Relays","Relays · Corona HS","invite"],["2027-03-06","Roosevelt Invitational","Invitational · Roosevelt HS","invite"],
   ["2027-03-10","@ La Sierra","League dual #1 · Away · 4:00 PM","away"],["2027-03-17","vs Big Bear","League dual #2 · Home · 4:00 PM","home"],["2027-03-22","Spring Break","Through Mar 26","key","2027-03-26"],
