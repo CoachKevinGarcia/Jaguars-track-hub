@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-13.5";
+window.JAG_BUILD = "2026-12-13.6";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -418,6 +418,7 @@ window.JAG_BUILD = "2026-12-13.5";
 #hub .seg.wrapseg a{flex:1 0 30%;font-size:14.5px;padding:9px 4px}
 #hub .rank{display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:center;padding:10px 8px;border-top:1px solid var(--line);font-size:16px;min-height:46px}
 #hub .rank:first-child{border-top:0}
+#hub .rank.hxat{grid-template-columns:1fr auto}
 #hub .rank .n{color:var(--muted);font-variant-numeric:tabular-nums}
 #hub .rank .m{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 #hub .rank small{display:block;color:var(--muted);font-size:13px}
@@ -1690,7 +1691,7 @@ function renderMate(){
 }
 function hxSearch(q){ const w = String(q || "").trim().toLowerCase().split(/\s+/).filter(Boolean); if (!w.length) return null; if (!HX) return hxWait();
   const seen = new Set(), hit = Object.values(HX.A).filter(a => a.r.length && w.every(x => a.n.toLowerCase().includes(x))).sort((p, q) => p.n.localeCompare(q.n) || (q.go != null ? 12 - q.go : q.cls || 0) - (p.go != null ? 12 - p.go : p.cls || 0)).slice(0, 60);
-  return hit.map(a => { const cls = a.go != null ? 12 - a.go : a.cls; return '<div class="rank"' + hxAL(a) + '><span class="n"></span><span>' + esc(a.n) + '<small>' + [a.s === "W" ? "Girls" : "Boys", cls ? "Class of " + cls : ""].filter(Boolean).join(" · ") + '</small></span><span class="m"></span></div>'; }).join("") || '<div class="status">No athletes</div>'; }
+  return hit.map(a => { const cls = a.go != null ? 12 - a.go : a.cls; return '<div class="rank hxat"' + hxAL(a) + '><span>' + esc(a.n) + '<small>' + [a.s === "W" ? "Girls" : "Boys", cls ? "Class of " + cls : ""].filter(Boolean).join(" · ") + '</small></span><span class="m"></span></div>'; }).join("") || '<div class="status">No athletes</div>'; }
 const recFld = E => /Jump|Vault|Shot|Discus/.test(E.t);
 const recRows = E => { const allR = E.a || E.rows; return recFld(E) || recTm === "F" ? E.rows : recTm === "H" ? allR.filter(r => /[ch]$/.test(r.m)) : allR; };
 const recTmSeg = E => recQ.trim() || !recFld(E) ? '<nav class="seg" style="margin-top:10px">' + [["A", "All"], ["F", "FAT only"], ["H", "HT only"]].map(x => '<a href="#" data-rtm="' + x[0] + '"' + (recTm === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>').join("") + '</nav>' : "";
