@@ -1,0 +1,46 @@
+name: Export data encrypted (names never in plain text)
+
+# Runs supabase/run/<name>.sql, encrypts the result to supabase/private/export.pub.pem
+# and commits supabase/private/<name>.out.enc + <name>.outkey.enc. Only the holder of the
+# matching private key (kept outside this repo) can open them. Nothing plain is printed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "SQL file name in supabase/run/ (without .sql)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: qgfiswvzgtnqpzxcryic
+      NAME: ${{ inputs.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Export
+        run: |
+          set +x
+          umask 077
+          case "$NAME" in *[!a-z0-9-]*|"") echo "Bad name"; exit 1;; esac
+          F="supabase/run/$NAME.sql"; P="supabase/private/export.pub.pem"
+          test -f "$F" && test -f "$P" || { echo "Missing $F or $P"; exit 1; }
+          W=$(mktemp -d)
+          jq -Rs '{query: .}' "$F" > "$W/body.json"
+          code=$(curl -s -o "$W/out.json" -w "%{http_code}" -X POST \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
+            --data @"$W/body.json" "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query")
+          echo "HTTP $code"
+          [ "$code" -lt 300 ] || { echo "Query failed"; exit 1; }
+          openssl rand -hex 32 > "$W/k"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -pass file:"$W/k" -in "$W/out.json" | base64 -w0 > "supabase/private/$NAME.out.enc"
+          openssl pkeyutl -encrypt -pubin -inkey "$P" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$W/k" | base64 -w0 > "supabase/private/$NAME.outkey.enc"
+          rm -rf "$W"
+          git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
+          git add "supabase/private/$NAME.out.enc" "supabase/private/$NAME.outkey.enc"
+          git commit -m "Encrypted export: $NAME" && git push
