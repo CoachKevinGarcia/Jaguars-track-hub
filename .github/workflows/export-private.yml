@@ -13,6 +13,10 @@ on:
       name:
         description: "SQL file name in supabase/run/ (without .sql)"
         required: true
+      key:
+        description: "Public key file name in supabase/private/ (without .pub.pem)"
+        required: false
+        default: "export"
 
 permissions:
   contents: write
@@ -25,6 +29,7 @@ jobs:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       PROJECT_REF: qgfiswvzgtnqpzxcryic
       NAME: ${{ inputs.name }}
+      KEY: ${{ inputs.key || 'export' }}
     steps:
       - uses: actions/checkout@v4
       - name: Export
@@ -32,7 +37,8 @@ jobs:
           set +x
           umask 077
           case "$NAME" in *[!a-z0-9-]*|"") echo "Bad name"; exit 1;; esac
-          F="supabase/run/$NAME.sql"; P="supabase/private/export.pub.pem"
+          case "$KEY" in *[!a-z0-9-]*|"") echo "Bad key"; exit 1;; esac
+          F="supabase/run/$NAME.sql"; P="supabase/private/$KEY.pub.pem"
           test -f "$F" && test -f "$P" || { echo "Missing $F or $P"; exit 1; }
           W=$(mktemp -d)
           jq -Rs '{query: .}' "$F" > "$W/body.json"
