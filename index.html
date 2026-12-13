@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-13.1";
+window.JAG_BUILD = "2026-12-13.2";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1711,9 +1711,10 @@ const HXN = {"100":"100 m","200":"200 m","400":"400 m","800":"800 m","1600":"160
 const HXF = new Set(["HJ","PV","LJ","TJ","SP","SP10","DT"]), hxRel = e => /^4x|^SMR|^DMR$/.test(e);
 const hxN = (e, s) => e === "HH" ? (s === "W" ? "100 hurdles" : "110 hurdles") : HXN[e] || e;
 function hxV(e, m){ m = String(m == null ? "" : m).trim(); if (!m || !/\d/.test(m)) return null;
-  if (HXF.has(e)) { const n = m.match(/\d+(?:\.\d+)?/g); return n ? (+n[0]) * 12 + (n.length > 1 ? +n[1] : 0) : null; }
+  if (HXF.has(e)) { if (/^\d+(?:\.\d+)?\s*m$/i.test(m)) return parseFloat(m) / 0.0254; const n = m.match(/\d+(?:\.\d+)?/g); return n ? (+n[0]) * 12 + (n.length > 1 ? +n[1] : 0) : null; }
   const t = m.match(/^(?:(\d+):)?(\d+(?:\.\d+)?)/); return t ? (+(t[1] || 0)) * 60 + (+t[2]) : null; }
 const hxBt = (e, a, b) => HXF.has(e) ? a > b : a < b;
+const hxD = (e, m) => HXF.has(e) && /^\d+(?:\.\d+)?\s*m$/i.test(String(m).trim()) ? fmtField(hxV(e, m)) : m;
 const hxMet = (e, m) => { if (!HXF.has(e)) return ""; const v = hxV(e, m); return v > 0 ? '<span class="met">' + metric(v) + '</span>' : ""; };
 const hxOrd = p => p ? p + ((p % 100 - p % 10 !== 10 && ["th", "st", "nd", "rd"][p % 10]) || "th") : "";
 const hxDt = d => d ? fmtD(parseD(d)) : "";
@@ -1743,7 +1744,7 @@ function hxFind(n, s, y){ if (!HX || !n) return null; const L = HX.NM[String(n).
 const hxL = t => hxGuest() ? ' data-ghx="' + t + '" style="cursor:pointer"' : ' data-go="hx-' + t + '" style="cursor:pointer"';
 function hxAL(a){ if (!a) return ""; if (!hxGuest()) { const x = actives().find(z => z.s === a.s && z.n.toLowerCase() === String(a.n).toLowerCase()); if (x) return tmGo(x); } return hxL("a" + a.id); }
 function nameGo(n, s, y){ if (!hxGuest()) { const x = byName(n); if (x) return tmGo(x); } return hxAL(hxFind(n, s, y)); }
-const hxMk = r => esc(r.mark) + (r.w ? ' <small style="display:inline;font-weight:400">' + esc(r.w) + '</small>' : "") + (r.pr ? ' <span class="chip">PR</span>' : r.sb ? ' <span class="chip">SB</span>' : "") + hxMet(r.ev, r.mark);
+const hxMk = r => esc(hxD(r.ev, r.mark)) + (r.w ? ' <small style="display:inline;font-weight:400">' + esc(r.w) + '</small>' : "") + (r.pr ? ' <span class="chip">PR</span>' : r.sb ? ' <span class="chip">SB</span>' : "") + hxMet(r.ev, r.mark);
 function hxChart(e, L){
   const P = L.filter(r => r.v > 0); if (P.length < 2) return "";
   const W = 300, H = 64, pad = 6, vs = P.map(r => r.v), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1, f = HXF.has(e);
@@ -1752,16 +1753,16 @@ function hxChart(e, L){
   let ticks = ""; P.forEach((r, i) => { if (i && r.yr !== P[i - 1].yr) ticks += '<line x1="' + X(i - .5) + '" x2="' + X(i - .5) + '" y1="0" y2="' + H + '" stroke="var(--line)"/>'; });
   const yl = [...new Set(P.map(r => r.yr))];
   return '<div class="hxch"><b>' + esc(hxN(e, P[0].s)) + '</b><svg viewBox="0 0 ' + W + ' ' + (H + 14) + '" role="img" aria-label="' + esc(hxN(e, P[0].s)) + ' marks over time">' + ticks +
-    '<text x="0" y="' + (Y(best) + 4) + '" font-size="10" fill="var(--muted)">' + esc(lab(best)) + '</text><text x="0" y="' + (Y(worst) + 4) + '" font-size="10" fill="var(--muted)">' + esc(lab(worst)) + '</text>' +
+    '<text x="0" y="' + (Y(best) + 4) + '" font-size="8" fill="var(--muted)">' + esc(lab(best)) + '</text><text x="0" y="' + (Y(worst) + 4) + '" font-size="8" fill="var(--muted)">' + esc(lab(worst)) + '</text>' +
     '<polyline fill="none" stroke="var(--b1)" stroke-width="2" points="' + P.map((r, i) => X(i).toFixed(1) + "," + Y(r.v).toFixed(1)).join(" ") + '"/>' +
     P.map((r, i) => '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(r.v).toFixed(1) + '" r="' + (r.pr ? 4 : 2.5) + '" fill="' + (r.pr ? "var(--b3)" : "var(--b1)") + '"/>').join("") +
-    yl.map(y => { const ix = P.map((r, i) => r.yr === y ? i : -1).filter(i => i >= 0), cx = (X(ix[0]) + X(ix[ix.length - 1])) / 2; return '<text x="' + cx + '" y="' + (H + 12) + '" font-size="10" text-anchor="middle" fill="var(--muted)">' + y + '</text>'; }).join("") + '</svg></div>';
+    yl.map(y => { const ix = P.map((r, i) => r.yr === y ? i : -1).filter(i => i >= 0), cx = (X(ix[0]) + X(ix[ix.length - 1])) / 2; return '<text x="' + cx + '" y="' + (H + 12) + '" font-size="8" text-anchor="middle" fill="var(--muted)">' + y + '</text>'; }).join("") + '</svg></div>';
 }
 function hxAthBody(a){
   const evs = HXO.filter(e => !hxRel(e) && a.r.some(r => r.ev === e && r.v > 0)), yrs = [...new Set(a.r.map(r => r.yr))].sort((x, y) => y - x);
   const bestIn = (e, y) => a.r.filter(r => r.ev === e && r.v > 0 && (y == null || r.yr === y)).reduce((b, r) => !b || hxBt(e, r.v, b.v) ? r : b, null);
   let h = '<section class="card"><h3>Bests</h3>' + (evs.length ? '<div class="scroll"><table class="wide num fit"><thead><tr><th>Event</th><th>PR</th>' + yrs.map(y => '<th>' + y + '</th>').join("") + '</tr></thead><tbody>' + evs.map(e => { const p = bestIn(e);
-    return '<tr><td>' + esc(hxN(e, a.s)) + '</td><td><b>' + esc(p.mark) + '</b>' + hxMet(e, p.mark) + '</td>' + yrs.map(y => { const b = bestIn(e, y); return '<td>' + (b ? esc(b.mark) + hxMet(e, b.mark) : "") + '</td>'; }).join("") + '</tr>'; }).join("") + '</tbody></table></div>' : '<div class="status">No marks</div>') + '</section>';
+    return '<tr><td>' + esc(hxN(e, a.s)) + '</td><td><b>' + esc(hxD(e, p.mark)) + '</b>' + hxMet(e, p.mark) + '</td>' + yrs.map(y => { const b = bestIn(e, y); return '<td>' + (b ? esc(hxD(e, b.mark)) + hxMet(e, b.mark) : "") + '</td>'; }).join("") + '</tr>'; }).join("") + '</tbody></table></div>' : '<div class="status">No marks</div>') + '</section>';
   const ch = evs.map(e => hxChart(e, a.r.filter(r => r.ev === e))).filter(Boolean);
   if (ch.length) h += '<section class="card"><h3>Progress</h3>' + ch.join("") + '</section>';
   h += '<section class="card"><h3>Meet history</h3>' + yrs.map(y => { const ms = [...new Set(a.r.filter(r => r.yr === y).map(r => r.m))].map(id => HX.M[id]).sort((p, q) => (q.d || "0") < (p.d || "0") ? -1 : 1);
@@ -1799,7 +1800,7 @@ function hxSeasons(s){ if (!HX) return hxWait();
   const L = inY.filter(r => r.ev === hxEv), top = []; if (hxRel(hxEv)) top.push(...L); else { const b = {}; L.forEach(r => { if (!b[r.a] || hxBt(hxEv, r.v, b[r.a].v)) b[r.a] = r; }); top.push(...Object.values(b)); }
   top.sort((p, q) => HXF.has(hxEv) ? q.v - p.v : p.v - q.v);
   return '<section class="card"><div class="form" style="margin-top:0"><div class="two"><label>Season<select id="hx-yr">' + HX.yrs.map(y => '<option' + (y === yr ? " selected" : "") + '>' + y + '</option>').join("") + '</select></label><label>Event<select id="hx-ev">' + evs.map(e => '<option value="' + e + '"' + (e === hxEv ? " selected" : "") + '>' + esc(hxN(e, s)) + '</option>').join("") + '</select></label></div></div><div style="margin-top:10px">' +
-    (top.map((r, i) => { const a = r.a && HX.A[r.a], m = HX.M[r.m]; return '<div class="rank"' + (a ? hxAL(a) : hxL("m" + m.id)) + '><span class="n">' + (i + 1) + '</span><span>' + esc(a ? a.n : r.team || "Relay") + '<small>' + [r.gr ? "Grade " + r.gr : "", m.n].filter(Boolean).map(esc).join(" · ") + '</small></span><span class="m">' + esc(r.mark) + (r.w ? ' <small style="display:inline;font-weight:400">' + esc(r.w) + '</small>' : "") + hxMet(r.ev, r.mark) + '</span></div>'; }).join("") || '<div class="status">No marks</div>') + '</div></section>'; }
+    (top.map((r, i) => { const a = r.a && HX.A[r.a], m = HX.M[r.m]; return '<div class="rank"' + (a ? hxAL(a) : hxL("m" + m.id)) + '><span class="n">' + (i + 1) + '</span><span>' + esc(a ? a.n : r.team || "Relay") + '<small>' + [r.gr ? "Grade " + r.gr : "", m.n].filter(Boolean).map(esc).join(" · ") + '</small></span><span class="m">' + esc(hxD(r.ev, r.mark)) + (r.w ? ' <small style="display:inline;font-weight:400">' + esc(r.w) + '</small>' : "") + hxMet(r.ev, r.mark) + '</span></div>'; }).join("") || '<div class="status">No marks</div>') + '</div></section>'; }
 let hxCur = "";
 function renderHx(){ const el = $("#hx-body"); if (!el) return; el.innerHTML = hxCur[0] === "m" ? hxMeetPage(+hxCur.slice(1)) : hxAthPage(+hxCur.slice(1)); }
 document.addEventListener("change", e => { const id = e.target.id; if (!/^hx-(yr|ev|myr|fm|fs)$/.test(id)) return;
