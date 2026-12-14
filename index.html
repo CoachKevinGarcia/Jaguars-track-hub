@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-13.9";
+window.JAG_BUILD = "2026-12-14.1";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1134,7 +1134,7 @@ const mmss = s => { s = Math.round(s); return Math.floor(s / 60) + ":" + String(
 function cleanMark(ev, str){ const v = parseMark(ev, str); if (v == null || !(v > 0)) return null; if (FIELD.has(ev)) return fmtField(v); return String(str).trim(); }
 
 /* ---------------- data ---------------- */
-const S = {att: {}, ath: {}, res: [], rel: {}, rsvp: {}, subs: [], plans: {}, locks: {}, recs: {}, pts: {}, open: {}, off: {}, loaded: false, slow: false, err: null, rosterExists: false};
+const S = {att: {}, ath: {}, res: [], rel: {}, rsvp: {}, subs: [], plans: {}, tests: {}, locks: {}, recs: {}, pts: {}, open: {}, off: {}, loaded: false, slow: false, err: null, rosterExists: false};
 let DB = null;
 const actives = f => Object.keys(S.ath).map(id => Object.assign({id}, S.ath[id])).filter(a => a && a.n && !a.off && (!f || f(a))).sort((x, y) => x.n.localeCompare(y.n));
 const GMAP = {Sprints: "sprint", Distance: "distance", Jumps: "jumps", Hurdles: "hurdles", Throws: "throws"};
@@ -1424,6 +1424,7 @@ function initData(){
     db.collection("rsvp").limit(400).onSnapshot(q => { const o = {}; q.docs.forEach(x => { o[x.id] = (x.data() || {}).a || {}; }); S.rsvp = o; renderData(); }, () => {});
     db.collection("subs").limit(500).onSnapshot(q => { S.subs = q.docs.map(x => Object.assign({id: x.id}, x.data())); renderData(); }, () => {});
     db.collection("plans").limit(400).onSnapshot(q => { const o = {}; q.docs.forEach(x => { o[x.id] = x.data() || {}; }); S.plans = o; renderData(); }, () => {});
+    if (window.JAG && JAG.me && !JAG.me.athlete) db.collection("tests").limit(200).onSnapshot(q => { const o = {}; q.docs.forEach(x => { o[x.id] = x.data() || {}; }); S.tests = o; renderData(); }, () => {});
     db.doc("guest/today").onSnapshot(d => { S.gToday = (d && d.exists !== false && d.data && d.data()) || null; renderData(); }, () => {});
     db.doc("guest/site").onSnapshot(d => { S.gSite = (d && d.exists !== false && d.data && d.data()) || null; renderData(); }, () => {});
     db.doc("meta/off").onSnapshot(d => { S.off = (d && d.exists !== false && d.data && d.data()) || {}; renderData(); }, () => {});
@@ -1710,11 +1711,13 @@ document.addEventListener("input", e => {
   $("#rec-evl").hidden = !!recQ.trim(); $("#rec-tm").innerHTML = recTmSeg(E); $("#rec-list").innerHTML = recList(E);
 });
 function renderRanks(){
-  $("#rk-tabs").innerHTML = RK.map((t, i) => '<button type="button" data-rk="' + i + '" aria-selected="' + (i === rkTab) + '">' + t + '</button>').join("");
+  const rkL = RK.concat(tsOn() ? ["Testing"] : []); if (rkTab >= rkL.length) rkTab = 0;
+  $("#rk-tabs").innerHTML = rkL.map((t, i) => '<button type="button" data-rk="' + i + '" aria-selected="' + (i === rkTab) + '">' + t + '</button>').join("");
   const el = $("#rk-body"), a = me(), st = statusHTML(); let h = "";
   const sexSeg = '<nav class="seg"><a href="#" data-sex="W"' + (rkSex === "W" ? ' aria-current="page"' : '') + '>Girls</a><a href="#" data-sex="M"' + (rkSex === "M" ? ' aria-current="page"' : '') + '>Boys</a></nav>';
-  if (st && rkTab < 3) { el.innerHTML = st; return; }
-  if (rkTab >= 4 || recQ.trim()) hxGet();
+  if (st && (rkTab < 3 || rkTab === 8)) { el.innerHTML = st; return; }
+  if (rkTab === 8) { el.innerHTML = sexSeg + tsView(); $("#rk-sub").textContent = ""; return; }
+  if ((rkTab >= 4 && rkTab <= 7) || recQ.trim()) hxGet();
   if (rkTab === 6) { el.innerHTML = sexSeg + hxSeasons(rkSex); $("#rk-sub").textContent = ""; return; }
   if (rkTab === 7) { el.innerHTML = hxMeets(); $("#rk-sub").textContent = ""; return; }
   if (rkTab === 4) {
@@ -1748,6 +1751,52 @@ function renderRanks(){
   }
   el.innerHTML = h; $("#rk-sub").textContent = a ? "Your rows are highlighted" : "";
 }
+
+/* ---------------- testing (coaches) ---------------- */
+const TESTS = [{k: "bj", n: "Standing broad jump", u: "ftin"}, {k: "tj", n: "Standing triple jump", u: "ftin"}, {k: "vj", n: "Vertical jump", u: "in"}, {k: "mb", n: "Overhead med ball throw", u: "ftin"}, {k: "dl", n: "Trap bar deadlift", u: "lb"}, {k: "pu", n: "Push-up test", u: "reps"}, {k: "dh", n: "Dead hang test", u: "sec"}, {k: "r23", n: "23 seconds boys, 27 seconds girls", u: "m"}, {k: "m16", n: "1600 m", u: "time", lo: true}];
+const tsOn = () => !viewAs && !!(window.JAG && JAG.me && !JAG.me.athlete);
+let tsK = "bj", tsWk = null, tsMode = "r", tsGrp = "";
+const tsT = () => TESTS.find(t => t.k === tsK) || TESTS[0];
+const tsR1 = (x, q) => Math.round(x / q) * q, tsNum = x => String(+x.toFixed(2));
+function tsParse(u, raw){ const m = String(raw == null ? "" : raw).trim().toLowerCase(); if (!m) return null; const n = (m.match(/\d+(?:\.\d+)?/g) || []).map(Number); if (!n.length) return NaN;
+  if (u === "ftin") { if (/cm/.test(m)) return n[0] / 2.54; if (/\d\s*m\b|\dm$/.test(m) || /meter/.test(m)) return n[0] / 0.0254; if (n.length > 1) return n[0] * 12 + n[1]; if (/'|ft/.test(m)) return n[0] * 12; if (/"|in/.test(m)) return n[0]; return n[0] < 20 ? n[0] * 12 : n[0]; }
+  if (u === "in") { if (/cm/.test(m)) return n[0] / 2.54; if (n.length > 1) return n[0] * 12 + n[1]; return n[0]; }
+  if (u === "lb") return /kg/.test(m) ? n[0] * 2.20462 : n[0];
+  if (u === "reps") return Math.round(n[0]);
+  if (u === "m") return /yd|yard/.test(m) ? n[0] * 0.9144 : n[0];
+  if (u === "sec" || u === "time") return n.length > 1 ? n[0] * 60 + n[1] : n[0];
+  return n[0]; }
+function tsShow(u, v){ if (v == null || isNaN(v)) return ["", ""];
+  if (u === "ftin") { const q = tsR1(v, .25), f = Math.floor(q / 12); return [f + "' " + tsNum(q - f * 12) + '"', metric(v)]; }
+  if (u === "in") return [tsNum(tsR1(v, .25)) + '"', Math.round(v * 2.54) + " cm"];
+  if (u === "lb") return [Math.round(v) + " lb", Math.round(v / 2.20462) + " kg"];
+  if (u === "reps") return [String(v), ""];
+  if (u === "m") return [Math.round(v / 0.9144) + " yd", Math.round(v) + " m"];
+  const mm = Math.floor(v / 60), ss = v - mm * 60, sx = u === "time" ? ss.toFixed(1).replace(/\.0$/, "") : String(Math.round(ss)); return [mm + ":" + (ss < 10 ? "0" : "") + sx, ""]; }
+const tsInVal = (u, v) => { const d = tsShow(u, v); return u === "m" ? (v == null ? "" : tsNum(tsR1(v, .1))) : d[0]; };
+function tsWeeks(){ const cur = iso(mondayOf(TODAY)); return [...new Set(Object.keys(S.tests).filter(k => /^\d{4}-\d\d-\d\d$/.test(k) && Object.keys((S.tests[k] || {}).r || {}).length).concat(cur))].sort().reverse(); }
+function tsPick(){ const w = tsWeeks(); if (tsWk && w.includes(tsWk)) return tsWk; if (tsMode === "e") return iso(mondayOf(TODAY)); return w.find(k => Object.keys((S.tests[k] || {}).r || {}).some(a => ((S.tests[k].r[a] || {})[tsK]) != null)) || w[0]; }
+const tsGet = (wk, aid, k) => { const r = ((S.tests[wk] || {}).r || {})[aid]; return r && r[k] != null ? +r[k] : null; };
+function tsView(){ const T = tsT(), wk = tsPick(), wks = tsWeeks();
+  let h = '<nav class="seg"><a href="#" data-tsm="r"' + (tsMode === "r" ? ' aria-current="page"' : '') + '>Results</a><a href="#" data-tsm="e"' + (tsMode === "e" ? ' aria-current="page"' : '') + '>Enter</a></nav><section class="card"><div class="form" style="margin-top:0"><label>Test<select id="ts-k">' + TESTS.map(t => '<option value="' + t.k + '"' + (t.k === T.k ? " selected" : "") + '>' + esc(t.n) + '</option>').join("") + '</select></label><label>Week<select id="ts-wk">' + wks.map(k => '<option value="' + k + '"' + (k === wk ? " selected" : "") + '>Week of ' + fmtD(parseD(k)) + '</option>').join("") + '</select></label>' +
+    (tsMode === "e" ? '<label>Group<select id="ts-grp"><option value="">All</option>' + GROUPS.filter(g => g[0] !== "relays").map(g => '<option value="' + g[0] + '"' + (tsGrp === g[0] ? " selected" : "") + '>' + g[1] + '</option>').join("") + '</select></label>' : '') + '</div><div style="margin-top:10px">';
+  if (tsMode === "e") { const L = actives(x => x.s === rkSex && (!tsGrp || homeGroup(x) === tsGrp));
+    h += L.map(x => { const v = tsGet(wk, x.id, T.k), d = tsShow(T.u, v); return '<div class="rank"><span class="n"></span><span>' + esc(x.n) + '<small data-tsd="' + esc(x.id) + '">' + esc(d[0] + (d[1] ? " · " + d[1] : "")) + '</small></span><span class="m"><input type="text" data-tsa="' + esc(x.id) + '" data-wk="' + wk + '" value="' + esc(tsInVal(T.u, v)) + '" placeholder="' + ({ftin: "ft-in", in: "in", lb: "lb", reps: "reps", sec: "m:ss", m: "m", time: "m:ss"})[T.u] + '" inputmode="' + (T.u === "ftin" || T.u === "sec" || T.u === "time" ? "text" : "decimal") + '" autocomplete="off" style="width:6.5em;text-align:right"></span></div>'; }).join("") || '<div class="status">Nobody</div>';
+    return h + '</div></section>'; }
+  const prevWk = wks.filter(k => k < wk);
+  const L = actives(x => x.s === rkSex).map(x => ({x, v: tsGet(wk, x.id, T.k)})).filter(r => r.v != null).sort((p, q) => T.lo ? p.v - q.v : q.v - p.v);
+  h += L.map((r, i) => { const d = tsShow(T.u, r.v), pw = prevWk.find(k => tsGet(k, r.x.id, T.k) != null), pv = pw ? tsShow(T.u, tsGet(pw, r.x.id, T.k))[0] : "";
+    return '<div class="rank"' + tmGo(r.x) + '><span class="n">' + (i + 1) + '</span><span>' + esc(r.x.n) + (pv ? '<small>' + fmtD(parseD(pw)) + ": " + esc(pv) + '</small>' : '') + '</span><span class="m">' + esc(d[0]) + (d[1] ? '<span class="met">' + esc(d[1]) + '</span>' : '') + '</span></div>'; }).join("") || '<div class="status">No marks</div>';
+  return h + '</div></section>'; }
+document.addEventListener("change", async e => { const t = e.target;
+  if (t.id === "ts-k") { tsK = t.value; renderRanks(); return; }
+  if (t.id === "ts-wk") { tsWk = t.value; renderRanks(); return; }
+  if (t.id === "ts-grp") { tsGrp = t.value; renderRanks(); return; }
+  const aid = t.dataset && t.dataset.tsa; if (!aid || !DB) return; const T = tsT(), v = tsParse(T.u, t.value), sm = document.querySelector('[data-tsd="' + aid + '"]');
+  if (v !== null && (isNaN(v) || v < 0)) { if (sm) sm.textContent = "?"; return; }
+  try { await DB.doc("tests/" + t.dataset.wk).update({r: {[aid]: {[T.k]: v === null ? null : +v.toFixed(3)}}}); const d = tsShow(T.u, v); if (sm) sm.textContent = d[0] + (d[1] ? " · " + d[1] : ""); if (v !== null && document.activeElement !== t) t.value = tsInVal(T.u, v); }
+  catch (x) { if (sm) sm.textContent = "Not saved"; } });
+document.addEventListener("click", e => { const m = e.target.closest && e.target.closest("[data-tsm]"); if (!m) return; e.preventDefault(); if (tsMode !== m.dataset.tsm) { tsMode = m.dataset.tsm; tsWk = tsMode === "e" ? iso(mondayOf(TODAY)) : null; } renderRanks(); });
 
 /* ---------------- results history (profiles, meets, seasons) ---------------- */
 const HXO = ["100","200","400","800","1600","MILE","3200","HH","300H","4x100","4x200","4x400","4x800","SMR800","SMR1600","DMR","HJ","PV","LJ","TJ","SP","SP10","DT"];
