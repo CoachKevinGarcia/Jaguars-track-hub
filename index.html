@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-14.2";
+window.JAG_BUILD = "2026-12-14.3";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -761,6 +761,11 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
 #hub #v-guest .glinks{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 #hub #v-guest .glinks .btn{flex:1 1 140px;text-align:center;text-decoration:none}
 #hub #v-guest .tabs{margin-top:12px}
+#hub #v-guest .gtop{margin-top:0}
+#hub #v-guest .gmg{border-top:1px solid var(--line);padding:6px 0}
+#hub #v-guest .gmg:first-of-type{border-top:0}
+#hub #v-guest .gmg summary{font-weight:600;font-size:15.5px}
+#hub #v-guest .gmore{display:block;width:100%;margin-top:10px}
 .hubback{display:block;font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:600;font-size:15px;letter-spacing:.1em;text-transform:uppercase;text-decoration:none;color:#c9d2ea;background:#0a1836;padding:8px max(16px, env(safe-area-inset-left, 0px))}
 
 </style>
@@ -2225,6 +2230,11 @@ function gKind(){
   if (w === 0 || w === 6 || isOff({kind: "practice", d})) return "off";
   return "practice";
 }
+const GMG = [["Winter qualifiers", ["wq"]], ["Dual meets", ["home", "away"]], ["Invitationals", ["invite"]], ["Championships", ["league", "champ"]]];
+function gFold(el){ const ps = new Set(); el.querySelectorAll(".rank, .hon tbody > tr, .card > div > .li").forEach(r => ps.add(r.parentElement));
+  ps.forEach(p => { const k = [...p.children].filter(c => c.matches(".rank, tr, .li")); if (k.length <= 10) return; k.slice(10).forEach(c => { c.hidden = true; });
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost small gmore"; b.textContent = "Show all " + k.length;
+    b.addEventListener("click", () => { k.forEach(c => { c.hidden = false; }); b.remove(); }); (p.closest(".scroll") || p).after(b); }); }
 const gVenue = m => m[2].split(" · ").slice(1).filter(p => !/\d:\d\d\s?[AP]M/.test(p) && p !== "Home" && p !== "Away").join(" · ");
 const gFld = E => /Jump|Vault|Shot|Discus/.test(E.t);
 const gRows = E => { const allR = E.a || E.rows || []; return gFld(E) || gTm === "F" ? (E.rows || []) : gTm === "H" ? allR.filter(r => /[ch]$/.test(r.m)) : allR; };
@@ -2251,18 +2261,19 @@ function renderGuest(){
   const d = gDay(), dt = parseD(d), k = gKind(), mt = k === "meet" ? gMeetOn(d) : null;
   let h = '<div class="gbar">' + (gPrev ? '<button class="btn ghost small" type="button" data-gback="1">Back</button>' : '<button class="btn ghost small" type="button" data-gsignin="1">Sign in</button>') + '</div>';
   h += '<section class="hero"><div class="glogo" role="img" aria-label="Jaguars"></div><div class="eyebrow">Jurupa Valley High School</div><h2>Jaguars Track &amp; Field</h2>' + (GV.line ? '<p>' + esc(GV.line) + '</p>' : '<p class="ph">[Your line here]</p>') + '</section>';
-  h += '<section class="card"><h3>Today</h3><div class="gday">' + GKIND[k] + '<small>' + DOWF[dt.getDay()] + ", " + fmtD(dt) + (mt ? " · " + esc(mt[1]) : "") + '</small></div></section>';
+  h += '<div class="glinks gtop"><button class="btn" type="button" data-gjoin="1"' + (gPrev ? ' disabled' : '') + '>Create account</button>' + GLINKS.map(l => '<a class="btn ghost" href="' + l[1] + '" target="_blank" rel="noopener">' + l[0] + '</a>').join("") + '</div>';
+  h += '<section class="card"><h3>Today</h3><div class="gday">' + GKIND[k] + '<small>' + DOWF[dt.getDay()] + ", " + fmtD(dt) + (mt ? " · " + esc(mt[1]) + (gVenue(mt) ? " · " + esc(gVenue(mt)) : "") : "") + '</small></div></section>';
   const news = Array.isArray(GV.news) ? GV.news : [];
   if (news.length) h += '<section class="card"><h3>Announcements</h3>' + news.map(n => { const w = new Date(n.at); return '<div class="gnews">' + esc(n.body) + (isNaN(w) ? "" : '<small>' + DOW[w.getDay()] + ", " + fmtD(w) + '</small>') + '</div>'; }).join("") + '</section>';
   const up = MEETS.filter(m => m[3] !== "key" && (m[4] || m[0]) >= d);
-  h += '<section class="card"><h3>Meets</h3>' + (up.map(m => { const md = parseD(m[0]), v = gVenue(m), ha = m[3] === "home" ? "Home" : m[3] === "away" ? "Away" : "";
-    return '<div class="li meet" style="--c:' + MCOL[m[3]] + '"><span><span class="mdate num">' + MON[md.getMonth()] + " " + md.getDate() + '</span> <b>' + esc(m[1]) + '</b>' + (v ? '<small>' + esc(v) + '</small>' : '') + '</span><span class="r">' + ha + '</span></div>'; }).join("") || '<div class="status">No meets</div>') + '</section>';
+  const mRow = m => { const md = parseD(m[0]), v = gVenue(m), ha = m[3] === "home" ? "Home" : m[3] === "away" ? "Away" : "";
+    return '<div class="li meet" style="--c:' + MCOL[m[3]] + '"><span><span class="mdate num">' + MON[md.getMonth()] + " " + md.getDate() + '</span> <b>' + esc(m[1]) + '</b>' + (v ? '<small>' + esc(v) + '</small>' : '') + '</span><span class="r">' + ha + '</span></div>'; };
+  const grp = GMG.map(g => [g[0], up.filter(m => g[1].includes(m[3]))]).filter(g => g[1].length).sort((p, q) => p[1][0][0] < q[1][0][0] ? -1 : 1);
+  h += '<section class="card"><h3>Meets</h3>' + (grp.map(g => '<details class="fold gmg"><summary>' + g[0] + " · " + g[1].length + '</summary>' + g[1].map(mRow).join("") + '</details>').join("") || '<div class="status">No meets</div>') + '</section>';
   h += gRecords();
   const staff = Array.isArray(GV.staff) ? GV.staff : [];
   if (staff.length) h += '<section class="card"><h3>Coaches</h3>' + staff.map(c => '<div class="li"><span>' + esc(([c.first, c.last].filter(Boolean).join(" ").trim()) || c.u || "") + '</span></div>').join("") + '</section>';
-  h += '<section class="card"><h3>Join</h3><div class="glinks"><button class="btn" type="button" data-gjoin="1"' + (gPrev ? ' disabled' : '') + '>Create account</button></div></section>';
-  h += '<section class="card"><h3>Links</h3><div class="glinks">' + GLINKS.map(l => '<a class="btn ghost" href="' + l[1] + '" target="_blank" rel="noopener">' + l[0] + '</a>').join("") + '</div></section>';
-  el.innerHTML = h;
+  el.innerHTML = h; gFold(el);
   const lg = $(".glogo", el); if (lg) { const u = "url(" + LOGO_W + ")"; lg.style.webkitMaskImage = u; lg.style.maskImage = u; }
 }
 window.JAGGUEST = { open(data, o){ GV = data || {}; gEv = 0; gHx = null; gHxS = []; const lk = !(o && o.preview) && location.hash.match(/^#hx-([am]\d+)$/); if (lk) { gHx = lk[1]; try { history.replaceState(null, "", location.pathname + location.search); } catch (x) {} } gPrev = !!(o && o.preview); document.body.classList.add("jag-guest"); renderGuest(); window.scrollTo(0, 0); } };
