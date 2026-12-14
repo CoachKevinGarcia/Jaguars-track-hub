@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-14.3";
+window.JAG_BUILD = "2026-12-14.4";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -747,6 +747,28 @@ body.jag-guest{padding-bottom:0}
 body.jag-guest #hub{display:block!important}
 body.jag-guest #hub .view:not(#v-guest),body.jag-guest #nav,body.jag-guest #v-roll{display:none!important}
 body.jag-guest #hub #v-guest[hidden]{display:flex!important}
+/* screen sizes: phones keep one column; tablets and computers get two (Home and guest page), computers get a side bar */
+#hub .tdl,#hub .tdr,#hub #v-guest .gcols,#hub #v-guest .gcol{display:contents}
+#hub #v-guest .gstaff{order:1}
+@media (min-width:760px){
+  #hub .wrap:has(> #v-today:not([hidden])),body.jag-guest #hub .wrap{max-width:960px}
+  #hub #td-seg a{flex:1 1 0}
+  #hub #td-body,#hub #v-guest .gcols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:14px;align-items:start}
+  #hub .tdl,#hub .tdr,#hub #v-guest .gcol{display:flex;flex-direction:column;gap:14px;min-width:0}
+  #hub #v-guest .gstaff{order:0}
+}
+@media (min-width:1100px){
+  body{padding-bottom:0;padding-left:210px}
+  body.jag-guest{padding-left:0}
+  #nav{top:0;right:auto;width:210px;flex-direction:column;gap:4px;border-top:0;border-right:1px solid rgba(255,255,255,.14);padding:24px 12px}
+  #nav a{flex:0 0 auto;flex-direction:row;gap:14px;padding:12px 14px;font-size:17px}
+  #nav .badge{position:static;margin-left:auto}
+  #hub .wrap:has(> #v-today:not([hidden])),body.jag-guest #hub .wrap{max-width:1180px}
+  #hub #td-body,#hub #v-guest .gcols{grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:18px}
+}
+@media (min-width:1600px){
+  #hub .wrap:has(> #v-today:not([hidden])),body.jag-guest #hub .wrap{max-width:1320px}
+}
 #hub #v-guest{flex-direction:column;gap:14px}
 #hub #v-guest .gbar{display:flex;justify-content:flex-end}
 #hub #v-guest .glogo{width:170px;aspect-ratio:360/149;margin:0 auto 14px;background:var(--on-navy);-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
@@ -1669,7 +1691,7 @@ function renderToday(){
     return '<details class="card fold wkfold"' + (open ? " open" : "") + '><summary><span>' + lab + '<small>' + fmtD(m) + " to " + fmtD(end) + '</small>' + mi + (tg.length || nt ? '<span class="wktags">' + tg.map(x => '<span class="chip flag">' + esc(x) + '</span>').join("") + (nt ? '<span class="chip flag">Coach note</span>' : '') + '</span>' : '') + '</span>' + (wk ? '' : '<span class="chip">Not posted</span>') + '</summary>' +
       (nt ? '<div class="note" style="margin:0 0 10px"><b>Coach note:</b> ' + esc(nt) + '</div>' : '') +
       (wk ? weekRows(wk.rows, m) : '<div class="status">' + (lab === "Last week" ? "Nothing was posted for last week." : lab + "'s plan isn't posted yet. It goes up on Sunday.") + '</div>') + '</details>'; };
-  $("#td-body").innerHTML = h + weekBox(mon, wkThis, "This week", true) + weekBox(nextMon, wkNext, "Next week", false) + weekBox(lastMon, wkLast, "Last week", false) + '<div style="text-align:center;margin-top:4px"><a class="histbtn" href="#history">Practice history</a></div>';
+  $("#td-body").innerHTML = '<div class="tdl">' + h + '</div><div class="tdr">' + weekBox(mon, wkThis, "This week", true) + weekBox(nextMon, wkNext, "Next week", false) + weekBox(lastMon, wkLast, "Last week", false) + '<div style="text-align:center;margin-top:4px"><a class="histbtn" href="#history">Practice history</a></div></div>';
   const hb = $("#hist-body"); if (hb && curView === "history") { const keep = (hb.querySelector("details[open]") || {}).dataset || {}, pre = tdGroup + "-";
     const wks = Object.keys(S.plans).filter(k => k.indexOf(pre) === 0 && S.plans[k] && (S.plans[k].rows || []).length).map(k => k.slice(pre.length)).filter(d => /^\d{4}-\d\d-\d\d$/.test(d) && parseD(d) < mon).sort().reverse();
     $("#hist-title").textContent = g.name;
@@ -2262,7 +2284,7 @@ function renderGuest(){
   let h = '<div class="gbar">' + (gPrev ? '<button class="btn ghost small" type="button" data-gback="1">Back</button>' : '<button class="btn ghost small" type="button" data-gsignin="1">Sign in</button>') + '</div>';
   h += '<section class="hero"><div class="glogo" role="img" aria-label="Jaguars"></div><div class="eyebrow">Jurupa Valley High School</div><h2>Jaguars Track &amp; Field</h2>' + (GV.line ? '<p>' + esc(GV.line) + '</p>' : '<p class="ph">[Your line here]</p>') + '</section>';
   h += '<div class="glinks gtop"><button class="btn" type="button" data-gjoin="1"' + (gPrev ? ' disabled' : '') + '>Create account</button>' + GLINKS.map(l => '<a class="btn ghost" href="' + l[1] + '" target="_blank" rel="noopener">' + l[0] + '</a>').join("") + '</div>';
-  h += '<section class="card"><h3>Today</h3><div class="gday">' + GKIND[k] + '<small>' + DOWF[dt.getDay()] + ", " + fmtD(dt) + (mt ? " · " + esc(mt[1]) + (gVenue(mt) ? " · " + esc(gVenue(mt)) : "") : "") + '</small></div></section>';
+  h += '<div class="gcols"><div class="gcol"><section class="card"><h3>Today</h3><div class="gday">' + GKIND[k] + '<small>' + DOWF[dt.getDay()] + ", " + fmtD(dt) + (mt ? " · " + esc(mt[1]) + (gVenue(mt) ? " · " + esc(gVenue(mt)) : "") : "") + '</small></div></section>';
   const news = Array.isArray(GV.news) ? GV.news : [];
   if (news.length) h += '<section class="card"><h3>Announcements</h3>' + news.map(n => { const w = new Date(n.at); return '<div class="gnews">' + esc(n.body) + (isNaN(w) ? "" : '<small>' + DOW[w.getDay()] + ", " + fmtD(w) + '</small>') + '</div>'; }).join("") + '</section>';
   const up = MEETS.filter(m => m[3] !== "key" && (m[4] || m[0]) >= d);
@@ -2270,9 +2292,9 @@ function renderGuest(){
     return '<div class="li meet" style="--c:' + MCOL[m[3]] + '"><span><span class="mdate num">' + MON[md.getMonth()] + " " + md.getDate() + '</span> <b>' + esc(m[1]) + '</b>' + (v ? '<small>' + esc(v) + '</small>' : '') + '</span><span class="r">' + ha + '</span></div>'; };
   const grp = GMG.map(g => [g[0], up.filter(m => g[1].includes(m[3]))]).filter(g => g[1].length).sort((p, q) => p[1][0][0] < q[1][0][0] ? -1 : 1);
   h += '<section class="card"><h3>Meets</h3>' + (grp.map(g => '<details class="fold gmg"><summary>' + g[0] + " · " + g[1].length + '</summary>' + g[1].map(mRow).join("") + '</details>').join("") || '<div class="status">No meets</div>') + '</section>';
-  h += gRecords();
   const staff = Array.isArray(GV.staff) ? GV.staff : [];
-  if (staff.length) h += '<section class="card"><h3>Coaches</h3>' + staff.map(c => '<div class="li"><span>' + esc(([c.first, c.last].filter(Boolean).join(" ").trim()) || c.u || "") + '</span></div>').join("") + '</section>';
+  if (staff.length) h += '<section class="card gstaff"><h3>Coaches</h3>' + staff.map(c => '<div class="li"><span>' + esc(([c.first, c.last].filter(Boolean).join(" ").trim()) || c.u || "") + '</span></div>').join("") + '</section>';
+  h += '</div><div class="gcol">' + gRecords() + '</div></div>';
   el.innerHTML = h; gFold(el);
   const lg = $(".glogo", el); if (lg) { const u = "url(" + LOGO_W + ")"; lg.style.webkitMaskImage = u; lg.style.maskImage = u; }
 }
