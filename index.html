@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-14.1";
+window.JAG_BUILD = "2026-12-14.2";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1778,9 +1778,9 @@ function tsWeeks(){ const cur = iso(mondayOf(TODAY)); return [...new Set(Object.
 function tsPick(){ const w = tsWeeks(); if (tsWk && w.includes(tsWk)) return tsWk; if (tsMode === "e") return iso(mondayOf(TODAY)); return w.find(k => Object.keys((S.tests[k] || {}).r || {}).some(a => ((S.tests[k].r[a] || {})[tsK]) != null)) || w[0]; }
 const tsGet = (wk, aid, k) => { const r = ((S.tests[wk] || {}).r || {})[aid]; return r && r[k] != null ? +r[k] : null; };
 function tsView(){ const T = tsT(), wk = tsPick(), wks = tsWeeks();
-  let h = '<nav class="seg"><a href="#" data-tsm="r"' + (tsMode === "r" ? ' aria-current="page"' : '') + '>Results</a><a href="#" data-tsm="e"' + (tsMode === "e" ? ' aria-current="page"' : '') + '>Enter</a></nav><section class="card"><div class="form" style="margin-top:0"><label>Test<select id="ts-k">' + TESTS.map(t => '<option value="' + t.k + '"' + (t.k === T.k ? " selected" : "") + '>' + esc(t.n) + '</option>').join("") + '</select></label><label>Week<select id="ts-wk">' + wks.map(k => '<option value="' + k + '"' + (k === wk ? " selected" : "") + '>Week of ' + fmtD(parseD(k)) + '</option>').join("") + '</select></label>' +
-    (tsMode === "e" ? '<label>Group<select id="ts-grp"><option value="">All</option>' + GROUPS.filter(g => g[0] !== "relays").map(g => '<option value="' + g[0] + '"' + (tsGrp === g[0] ? " selected" : "") + '>' + g[1] + '</option>').join("") + '</select></label>' : '') + '</div><div style="margin-top:10px">';
-  if (tsMode === "e") { const L = actives(x => x.s === rkSex && (!tsGrp || homeGroup(x) === tsGrp));
+  let h = '<nav class="seg"><a href="#" data-tsm="r"' + (tsMode === "r" ? ' aria-current="page"' : '') + '>Results</a><a href="#" data-tsm="e"' + (tsMode === "e" ? ' aria-current="page"' : '') + '>Enter</a></nav><section class="card"><div class="form" style="margin-top:0"><label>Test<select id="tt-k">' + TESTS.map(t => '<option value="' + t.k + '"' + (t.k === T.k ? " selected" : "") + '>' + esc(t.n) + '</option>').join("") + '</select></label><label>Week<select id="tt-wk">' + wks.map(k => '<option value="' + k + '"' + (k === wk ? " selected" : "") + '>Week of ' + fmtD(parseD(k)) + '</option>').join("") + '</select></label>' +
+    (tsMode === "e" ? '<label>Group<select id="tt-grp"><option value="">All</option>' + GROUPS.filter(g => g[0] !== "relays").map(g => '<option value="' + g[0] + '"' + (tsGrp === g[0] ? " selected" : "") + '>' + g[1] + '</option>').join("") + '</select></label>' : '') + '</div><div style="margin-top:10px">';
+  if (tsMode === "e") { const L = actives(x => x.s === rkSex && (!tsGrp || inGrp(tsGrp)(x)));
     h += L.map(x => { const v = tsGet(wk, x.id, T.k), d = tsShow(T.u, v); return '<div class="rank"><span class="n"></span><span>' + esc(x.n) + '<small data-tsd="' + esc(x.id) + '">' + esc(d[0] + (d[1] ? " · " + d[1] : "")) + '</small></span><span class="m"><input type="text" data-tsa="' + esc(x.id) + '" data-wk="' + wk + '" value="' + esc(tsInVal(T.u, v)) + '" placeholder="' + ({ftin: "ft-in", in: "in", lb: "lb", reps: "reps", sec: "m:ss", m: "m", time: "m:ss"})[T.u] + '" inputmode="' + (T.u === "ftin" || T.u === "sec" || T.u === "time" ? "text" : "decimal") + '" autocomplete="off" style="width:6.5em;text-align:right"></span></div>'; }).join("") || '<div class="status">Nobody</div>';
     return h + '</div></section>'; }
   const prevWk = wks.filter(k => k < wk);
@@ -1789,9 +1789,9 @@ function tsView(){ const T = tsT(), wk = tsPick(), wks = tsWeeks();
     return '<div class="rank"' + tmGo(r.x) + '><span class="n">' + (i + 1) + '</span><span>' + esc(r.x.n) + (pv ? '<small>' + fmtD(parseD(pw)) + ": " + esc(pv) + '</small>' : '') + '</span><span class="m">' + esc(d[0]) + (d[1] ? '<span class="met">' + esc(d[1]) + '</span>' : '') + '</span></div>'; }).join("") || '<div class="status">No marks</div>';
   return h + '</div></section>'; }
 document.addEventListener("change", async e => { const t = e.target;
-  if (t.id === "ts-k") { tsK = t.value; renderRanks(); return; }
-  if (t.id === "ts-wk") { tsWk = t.value; renderRanks(); return; }
-  if (t.id === "ts-grp") { tsGrp = t.value; renderRanks(); return; }
+  if (t.id === "tt-k") { tsK = t.value; renderRanks(); return; }
+  if (t.id === "tt-wk") { tsWk = t.value; renderRanks(); return; }
+  if (t.id === "tt-grp") { tsGrp = t.value; renderRanks(); return; }
   const aid = t.dataset && t.dataset.tsa; if (!aid || !DB) return; const T = tsT(), v = tsParse(T.u, t.value), sm = document.querySelector('[data-tsd="' + aid + '"]');
   if (v !== null && (isNaN(v) || v < 0)) { if (sm) sm.textContent = "?"; return; }
   try { await DB.doc("tests/" + t.dataset.wk).update({r: {[aid]: {[T.k]: v === null ? null : +v.toFixed(3)}}}); const d = tsShow(T.u, v); if (sm) sm.textContent = d[0] + (d[1] ? " · " + d[1] : ""); if (v !== null && document.activeElement !== t) t.value = tsInVal(T.u, v); }
