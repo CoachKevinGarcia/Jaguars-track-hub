@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-14.4";
+window.JAG_BUILD = "2026-12-15.1";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1780,7 +1780,7 @@ function renderRanks(){
 }
 
 /* ---------------- testing (coaches) ---------------- */
-const TESTS = [{k: "bj", n: "Standing broad jump", u: "ftin"}, {k: "tj", n: "Standing triple jump", u: "ftin"}, {k: "vj", n: "Vertical jump", u: "in"}, {k: "mb", n: "Overhead med ball throw", u: "ftin"}, {k: "dl", n: "Trap bar deadlift", u: "lb"}, {k: "pu", n: "Push-up test", u: "reps"}, {k: "dh", n: "Dead hang test", u: "sec"}, {k: "r23", n: "23 seconds boys, 27 seconds girls", u: "m"}, {k: "m16", n: "1600 m", u: "time", lo: true}];
+const TESTS = [{k: "bj", n: "Standing broad jump", u: "ftin"}, {k: "tj", n: "Standing triple jump", u: "ftin"}, {k: "vj", n: "Vertical jump", u: "in"}, {k: "mb", n: "Overhead med ball throw", u: "ftin"}, {k: "dl", n: "Trap bar deadlift", u: "lb"}, {k: "pu", n: "Push-up test", u: "reps"}, {k: "dh", n: "Dead hang test", u: "sec"}, {k: "r23", n: "23 seconds boys, 27 seconds girls", u: "m"}, {k: "m16", n: "1600 m", u: "time", lo: true}, {k: "f10", n: "10m fly", u: "s2", lo: true}];
 const tsOn = () => !viewAs && !!(window.JAG && JAG.me && !JAG.me.athlete);
 let tsK = "bj", tsWk = null, tsMode = "r", tsGrp = "";
 const tsT = () => TESTS.find(t => t.k === tsK) || TESTS[0];
@@ -1798,6 +1798,7 @@ function tsShow(u, v){ if (v == null || isNaN(v)) return ["", ""];
   if (u === "in") return [tsNum(tsR1(v, .25)) + '"', Math.round(v * 2.54) + " cm"];
   if (u === "lb") return [Math.round(v) + " lb", Math.round(v / 2.20462) + " kg"];
   if (u === "reps") return [String(v), ""];
+  if (u === "s2") return [v.toFixed(2), ""];
   if (u === "m") return [Math.round(v / 0.9144) + " yd", Math.round(v) + " m"];
   const mm = Math.floor(v / 60), ss = v - mm * 60, sx = u === "time" ? ss.toFixed(1).replace(/\.0$/, "") : String(Math.round(ss)); return [mm + ":" + (ss < 10 ? "0" : "") + sx, ""]; }
 const tsInVal = (u, v) => { const d = tsShow(u, v); return u === "m" ? (v == null ? "" : tsNum(tsR1(v, .1))) : d[0]; };
@@ -1808,7 +1809,7 @@ function tsView(){ const T = tsT(), wk = tsPick(), wks = tsWeeks();
   let h = '<nav class="seg"><a href="#" data-tsm="r"' + (tsMode === "r" ? ' aria-current="page"' : '') + '>Results</a><a href="#" data-tsm="e"' + (tsMode === "e" ? ' aria-current="page"' : '') + '>Enter</a></nav><section class="card"><div class="form" style="margin-top:0"><label>Test<select id="tt-k">' + TESTS.map(t => '<option value="' + t.k + '"' + (t.k === T.k ? " selected" : "") + '>' + esc(t.n) + '</option>').join("") + '</select></label><label>Week<select id="tt-wk">' + wks.map(k => '<option value="' + k + '"' + (k === wk ? " selected" : "") + '>Week of ' + fmtD(parseD(k)) + '</option>').join("") + '</select></label>' +
     (tsMode === "e" ? '<label>Group<select id="tt-grp"><option value="">All</option>' + GROUPS.filter(g => g[0] !== "relays").map(g => '<option value="' + g[0] + '"' + (tsGrp === g[0] ? " selected" : "") + '>' + g[1] + '</option>').join("") + '</select></label>' : '') + '</div><div style="margin-top:10px">';
   if (tsMode === "e") { const L = actives(x => x.s === rkSex && (!tsGrp || inGrp(tsGrp)(x)));
-    h += L.map(x => { const v = tsGet(wk, x.id, T.k), d = tsShow(T.u, v); return '<div class="rank"><span class="n"></span><span>' + esc(x.n) + '<small data-tsd="' + esc(x.id) + '">' + esc(d[0] + (d[1] ? " · " + d[1] : "")) + '</small></span><span class="m"><input type="text" data-tsa="' + esc(x.id) + '" data-wk="' + wk + '" value="' + esc(tsInVal(T.u, v)) + '" placeholder="' + ({ftin: "ft-in", in: "in", lb: "lb", reps: "reps", sec: "m:ss", m: "m", time: "m:ss"})[T.u] + '" inputmode="' + (T.u === "ftin" || T.u === "sec" || T.u === "time" ? "text" : "decimal") + '" autocomplete="off" style="width:6.5em;text-align:right"></span></div>'; }).join("") || '<div class="status">Nobody</div>';
+    h += L.map(x => { const v = tsGet(wk, x.id, T.k), d = tsShow(T.u, v); return '<div class="rank"><span class="n"></span><span>' + esc(x.n) + '<small data-tsd="' + esc(x.id) + '">' + esc(d[0] + (d[1] ? " · " + d[1] : "")) + '</small></span><span class="m"><input type="text" data-tsa="' + esc(x.id) + '" data-wk="' + wk + '" value="' + esc(tsInVal(T.u, v)) + '" placeholder="' + ({ftin: "ft-in", in: "in", lb: "lb", reps: "reps", sec: "m:ss", m: "m", time: "m:ss", s2: "sec"})[T.u] + '" inputmode="' + (T.u === "ftin" || T.u === "sec" || T.u === "time" ? "text" : "decimal") + '" autocomplete="off" style="width:6.5em;text-align:right"></span></div>'; }).join("") || '<div class="status">Nobody</div>';
     return h + '</div></section>'; }
   const prevWk = wks.filter(k => k < wk);
   const L = actives(x => x.s === rkSex).map(x => ({x, v: tsGet(wk, x.id, T.k)})).filter(r => r.v != null).sort((p, q) => T.lo ? p.v - q.v : q.v - p.v);
