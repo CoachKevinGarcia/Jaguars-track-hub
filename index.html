@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-15.3";
+window.JAG_BUILD = "2026-12-15.4";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1452,7 +1452,7 @@ function initData(){
     db.collection("rsvp").limit(400).onSnapshot(q => { const o = {}; q.docs.forEach(x => { o[x.id] = (x.data() || {}).a || {}; }); S.rsvp = o; renderData(); }, () => {});
     db.collection("subs").limit(500).onSnapshot(q => { S.subs = q.docs.map(x => Object.assign({id: x.id}, x.data())); renderData(); }, () => {});
     db.collection("plans").limit(400).onSnapshot(q => { const o = {}; q.docs.forEach(x => { o[x.id] = x.data() || {}; }); S.plans = o; renderData(); }, () => {});
-    if (window.JAG && JAG.me && !JAG.me.athlete) db.collection("tests").limit(200).onSnapshot(q => { const o = {}; q.docs.forEach(x => { o[x.id] = x.data() || {}; }); S.tests = o; renderData(); }, () => {});
+    if (window.JAG && JAG.me) db.collection("tests").limit(200).onSnapshot(q => { const o = {}; q.docs.forEach(x => { o[x.id] = x.data() || {}; }); S.tests = o; renderData(); }, () => {});
     db.doc("guest/today").onSnapshot(d => { S.gToday = (d && d.exists !== false && d.data && d.data()) || null; renderData(); }, () => {});
     db.doc("guest/site").onSnapshot(d => { S.gSite = (d && d.exists !== false && d.data && d.data()) || null; renderData(); }, () => {});
     db.doc("meta/off").onSnapshot(d => { S.off = (d && d.exists !== false && d.data && d.data()) || {}; renderData(); }, () => {});
@@ -1678,13 +1678,13 @@ function renderToday(){
   const t0 = onDay(wkThis, TODAY).filter(s => !(/^no practice$/i.test(s.k) && !s.v)), offToday = !pe || isOff(pe);
   const hwToday = offToday && t0.some(s => s.home);
   const top = pe && !offToday ? rsvpCard(pe, tdGroup) : '<section class="card rsv practice"><div class="rs-head daycard" style="border:0;margin:0;padding:0"><b><span class="dyf" data-f="' + DOWF[TODAY.getDay()] + '" data-s="' + DOW[TODAY.getDay()] + '">' + DOWF[TODAY.getDay()] + '</span>' + ", " + fmtD(TODAY) + ' <span class="dot">·</span> <span class="hl2">' + (hwToday ? "Home workout" : "No practice") + '</span></b></div></section>';
-  const raw0 = onDay(wkThis, TODAY); const under = t0.length ? rowsHTML(t0, null, iso(mon)) : offToday ? "" : raw0.length ? rowsHTML(raw0, null, iso(mon)) : '<div class="row"><div class="v" style="grid-column:1 / -1"><span class="chip" style="margin:0">Not posted</span></div></div>';
+  const raw0 = onDay(wkThis, TODAY); const under = t0.length ? rowsHTML(t0, null, iso(TODAY)) : offToday ? "" : raw0.length ? rowsHTML(raw0, null, iso(TODAY)) : '<div class="row"><div class="v" style="grid-column:1 / -1"><span class="chip" style="margin:0">Not posted</span></div></div>';
   const relToday = tdGroup !== "relays" && a && inGrp("relays")(a) && onDay(posted("relays", mon), TODAY).some(s => !/^no practice$/i.test(s.k));
   let h = '<section class="card tdc' + (hwToday ? " hwh" : "") + '">' + top + (relToday ? '<div class="tdrows" style="padding-top:10px"><a href="#" data-g="relays" class="chip rt">Relays today &rsaquo;</a></div>' : '') + (under ? '<div class="tdrows">' + under + '</div>' : '') + '</section>' + (nm && tdGroup !== "relays" ? '<h4>Upcoming meet</h4>' + rsvpCard(nm, tdGroup) : '') + '<details class="card fold"><summary>Warm-up</summary>' + $("#warmup-tpl").innerHTML + '</details>';
-  const weekRows = (rows, m) => { const D6 = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]; if (!rows.every(r => DOW.indexOf(r.days) >= 0)) return rowsHTML(rows, null, iso(m));
+  const weekRows = (rows, m) => { const D6 = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]; if (!rows.every(r => DOW.indexOf(r.days) >= 0)) return rowsHTML(rows);
     const dateOf = d => { const x = new Date(m); x.setDate(x.getDate() + DOW.indexOf(d) - 1); return x; };
     return (rows.some(r => r.days === "Sun") ? ["Sun"] : []).concat(D6).map(d => { const rs = rows.filter(r => r.days === d), dt = dateOf(d), tg = dayTags(dt); let h;
-      if (rs.length) h = rowsHTML(rs, dateOf, iso(m));
+      if (rs.length) h = rowsHTML(rs, dateOf, iso(dt));
       else h = '<div class="row dayhd"><span class="dy">' + d + '<small class="dt">' + (dt.getMonth() + 1) + "/" + dt.getDate() + '</small></span><span class="nm"><span class="chip" style="margin:0">Not posted</span></span><span></span></div>' + (tg.length ? '<div class="row sameday"><div class="k"></div><div class="v">' + tg.map(t => '<span class="chip flag rowflag">' + esc(t.t) + '</span>').join("") + '</div></div>' : '');
       return iso(dt) === iso(TODAY) ? '<div class="daytoday">' + h + '</div>' : h; }).join(""); };
   const weekBox = (m, wk, lab, open) => { const end = new Date(m); end.setDate(end.getDate() + 5); const tg = weekTags(m), nt = wk && wk.note;
@@ -1739,7 +1739,7 @@ document.addEventListener("input", e => {
   $("#rec-evl").hidden = !!recQ.trim(); $("#rec-tm").innerHTML = recTmSeg(E); $("#rec-list").innerHTML = recList(E);
 });
 function renderRanks(){
-  const rkL = RK.concat(tsOn() ? ["Testing"] : []); if (rkTab >= rkL.length) rkTab = 0;
+  const rkL = RK.concat(tsSee() ? ["Testing"] : []); if (rkTab >= rkL.length) rkTab = 0;
   $("#rk-tabs").innerHTML = rkL.map((t, i) => '<button type="button" data-rk="' + i + '" aria-selected="' + (i === rkTab) + '">' + t + '</button>').join("");
   const el = $("#rk-body"), a = me(), st = statusHTML(); let h = "";
   const sexSeg = '<nav class="seg"><a href="#" data-sex="W"' + (rkSex === "W" ? ' aria-current="page"' : '') + '>Girls</a><a href="#" data-sex="M"' + (rkSex === "M" ? ' aria-current="page"' : '') + '>Boys</a></nav>';
@@ -1782,10 +1782,10 @@ function renderRanks(){
 
 /* ---------------- testing (coaches) ---------------- */
 const TESTS = [{k: "bj", n: "Standing broad jump", u: "ftin"}, {k: "tj", n: "Standing triple jump", u: "ftin"}, {k: "vj", n: "Vertical jump", u: "in"}, {k: "mb", n: "Overhead med ball throw", u: "ftin"}, {k: "dl", n: "Trap bar deadlift", u: "lb"}, {k: "pu", n: "Push-up test", u: "reps"}, {k: "dh", n: "Dead hang test", u: "sec"}, {k: "r23", n: "23 seconds boys, 27 seconds girls", u: "m"}, {k: "m16", n: "1600 m", u: "time", lo: true}, {k: "f10", n: "10m fly", u: "s2", lo: true}];
-const tsOn = () => !viewAs && !!(window.JAG && JAG.me && !JAG.me.athlete);
+const tsOn = () => !viewAs && !!(window.JAG && JAG.me && !JAG.me.athlete), tsSee = () => !!(window.JAG && JAG.me);
 const TSRX = {bj: /broad jump/i, tj: /triple jump/i, vj: /vertical jump/i, mb: /med(icine)? ball/i, dl: /deadlift/i, pu: /push-?ups?\b/i, dh: /dead hang/i, r23: /\b23 seconds\b/i, m16: /^1600 ?m\b(?!.*pace)/i, f10: /\b10 ?-?m(eters?)? fl(y|ys|ies)\b/i};
-function tsLink(txt, wk){ if (!wk || !tsOn()) return ""; const R = (S.tests[wk] || {}).r || {}; return Object.keys(TSRX).find(k => TSRX[k].test(txt) && Object.keys(R).some(a => (R[a] || {})[k] != null)) || ""; }
-let tsK = "bj", tsWk = null, tsMode = "r", tsGrp = "";
+function tsLink(txt, wk){ if (!wk || !tsSee()) return ""; const R = (S.tests[wk] || {}).r || {}; return Object.keys(TSRX).find(k => TSRX[k].test(txt) && Object.keys(R).some(a => (R[a] || {})[k] != null)) || ""; }
+let tsK = "bj", tsWk = null, tsDay = null, tsMode = "r", tsGrp = "", tsSort = "b";
 const tsT = () => TESTS.find(t => t.k === tsK) || TESTS[0];
 const tsR1 = (x, q) => Math.round(x / q) * q, tsNum = x => String(+x.toFixed(2));
 function tsParse(u, raw){ const m = String(raw == null ? "" : raw).trim().toLowerCase(); if (!m) return null; const n = (m.match(/\d+(?:\.\d+)?/g) || []).map(Number); if (!n.length) return NaN;
@@ -1805,35 +1805,52 @@ function tsShow(u, v){ if (v == null || isNaN(v)) return ["", ""];
   if (u === "m") return [Math.round(v / 0.9144) + " yd", Math.round(v) + " m"];
   const mm = Math.floor(v / 60), ss = v - mm * 60, sx = u === "time" ? ss.toFixed(1).replace(/\.0$/, "") : String(Math.round(ss)); return [mm + ":" + (ss < 10 ? "0" : "") + sx, ""]; }
 const tsInVal = (u, v) => { const d = tsShow(u, v); return u === "m" ? (v == null ? "" : tsNum(tsR1(v, .1))) : d[0]; };
-function tsWeeks(){ const cur = iso(mondayOf(TODAY)); return [...new Set(Object.keys(S.tests).filter(k => /^\d{4}-\d\d-\d\d$/.test(k) && Object.keys((S.tests[k] || {}).r || {}).length).concat(cur))].sort().reverse(); }
-function tsPick(){ const w = tsWeeks(); if (tsWk && w.includes(tsWk)) return tsWk; if (tsMode === "e") return iso(mondayOf(TODAY)); return w.find(k => Object.keys((S.tests[k] || {}).r || {}).some(a => ((S.tests[k].r[a] || {})[tsK]) != null)) || w[0]; }
-const tsGet = (wk, aid, k) => { const r = ((S.tests[wk] || {}).r || {})[aid]; return r && r[k] != null ? +r[k] : null; };
-const tsAtt = (wk, aid, k) => { const r = ((S.tests[wk] || {}).r || {})[aid], a = r && r[k + "_a"]; return Array.isArray(a) && a.length > 1 ? a.map(Number) : null; };
+const tsDay0 = () => { const t = iso(TODAY), m = iso(mondayOf(TODAY)); return TODAY.getDay() === 0 ? m : t; };
+const tsWD = (wk, i) => { const d = parseD(wk); d.setDate(d.getDate() + i); return iso(d); };
+const tsHas = (day, k) => { const R = (S.tests[day] || {}).r || {}; return Object.keys(R).some(a => (R[a] || {})[k] != null); };
+const tsAny = day => Object.keys((S.tests[day] || {}).r || {}).length > 0;
+function tsDays(){ return Object.keys(S.tests).filter(k => /^\d{4}-\d\d-\d\d$/.test(k) && tsAny(k)).sort().reverse(); }
+function tsWeeks(){ return [...new Set(tsDays().map(k => iso(mondayOf(parseD(k)))).concat(iso(mondayOf(TODAY))))].sort().reverse(); }
+function tsPickWk(){ const w = tsWeeks(); if (tsWk && w.includes(tsWk)) return tsWk; if (tsMode === "e") return iso(mondayOf(TODAY)); const d = tsDays().find(k => tsHas(k, tsK)); return d ? iso(mondayOf(parseD(d))) : w[0]; }
+function tsDayList(wk){ const all = [0, 1, 2, 3, 4, 5].map(i => tsWD(wk, i)); if (tsMode === "e") return all; const h = all.filter(d => tsHas(d, tsK)); return h.length ? h : all.filter(tsAny); }
+function tsPickDay(wk, L){ if (tsDay && L.includes(tsDay)) return tsDay; if (tsMode === "e") { const t = tsDay0(); return L.includes(t) ? t : L[0]; } return L[L.length - 1] || ""; }
+const tsGet = (day, aid, k) => { const r = ((S.tests[day] || {}).r || {})[aid]; return r && r[k] != null ? +r[k] : null; };
+const tsAtt = (day, aid, k) => { const r = ((S.tests[day] || {}).r || {})[aid], a = r && r[k + "_a"]; return Array.isArray(a) && a.length > 1 ? a.map(Number) : null; };
 function tsAttH(T, at, v){ let hit = false; return at.map(x => { const d = esc(tsShow(T.u, x)[0]); if (!hit && x === v) { hit = true; return '<b style="color:var(--ink)">' + d + '</b>'; } return d; }).join(" · "); }
-function tsView(){ const T = tsT(), wk = tsPick(), wks = tsWeeks();
-  let h = '<nav class="seg"><a href="#" data-tsm="r"' + (tsMode === "r" ? ' aria-current="page"' : '') + '>Results</a><a href="#" data-tsm="e"' + (tsMode === "e" ? ' aria-current="page"' : '') + '>Enter</a></nav><section class="card"><div class="form" style="margin-top:0"><label>Test<select id="tt-k">' + TESTS.map(t => '<option value="' + t.k + '"' + (t.k === T.k ? " selected" : "") + '>' + esc(t.n) + '</option>').join("") + '</select></label><label>Week<select id="tt-wk">' + wks.map(k => '<option value="' + k + '"' + (k === wk ? " selected" : "") + '>Week of ' + fmtD(parseD(k)) + '</option>').join("") + '</select></label>' +
-    (tsMode === "e" ? '<label>Group<select id="tt-grp"><option value="">All</option>' + GROUPS.filter(g => g[0] !== "relays").map(g => '<option value="' + g[0] + '"' + (tsGrp === g[0] ? " selected" : "") + '>' + g[1] + '</option>').join("") + '</select></label>' : '') + '</div><div style="margin-top:10px">';
+const tsDayN = d => DOW[parseD(d).getDay()] + " " + fmtD(parseD(d));
+function tsView(){ const T = tsT(), wk = tsPickWk(), wks = tsWeeks(), dl = tsDayList(wk), day = tsPickDay(wk, dl), ed = tsOn();
+  if (!ed) tsMode = "r";
+  const sel = (id, lab, opts, cur) => '<label>' + lab + '<select id="' + id + '">' + opts.map(o => '<option value="' + o[0] + '"' + (o[0] === cur ? " selected" : "") + '>' + esc(o[1]) + '</option>').join("") + '</select></label>';
+  let h = (ed ? '<nav class="seg"><a href="#" data-tsm="r"' + (tsMode === "r" ? ' aria-current="page"' : '') + '>Results</a><a href="#" data-tsm="e"' + (tsMode === "e" ? ' aria-current="page"' : '') + '>Enter</a></nav>' : '') + '<section class="card"><div class="form" style="margin-top:0">' +
+    sel("tt-k", "Test", TESTS.map(t => [t.k, t.n]), T.k) + sel("tt-wk", "Week", wks.map(k => [k, "Week of " + fmtD(parseD(k))]), wk) +
+    (dl.length ? sel("tt-day", "Day", dl.map(d => [d, tsDayN(d)]), day) : '') +
+    (tsMode === "e" ? sel("tt-grp", "Group", [["", "All"]].concat(GROUPS.filter(g => g[0] !== "relays").map(g => [g[0], g[1]])), tsGrp) : sel("tt-sort", "Sort", [["b", "1st - worst"], ["w", "Worst - 1st"], ["az", "A-Z"], ["za", "Z-A"]], tsSort)) + '</div><div style="margin-top:10px">';
+  if (!day) return h + '<div class="status">No marks</div></div></section>';
   if (tsMode === "e") { const L = actives(x => x.s === rkSex && (!tsGrp || inGrp(tsGrp)(x)));
-    h += L.map(x => { const v = tsGet(wk, x.id, T.k), d = tsShow(T.u, v); return '<div class="rank"><span class="n"></span><span>' + esc(x.n) + '<small data-tsd="' + esc(x.id) + '">' + esc(d[0] + (d[1] ? " · " + d[1] : "")) + '</small></span><span class="m"><input type="text" data-tsa="' + esc(x.id) + '" data-wk="' + wk + '" value="' + esc((tsAtt(wk, x.id, T.k) || [v]).map(y => tsInVal(T.u, y)).join(", ")) + '" placeholder="' + ({ftin: "ft-in", in: "in", lb: "lb", reps: "reps", sec: "m:ss", m: "m", time: "m:ss", s2: "sec"})[T.u] + '" inputmode="' + (T.u === "ftin" || T.u === "sec" || T.u === "time" ? "text" : "decimal") + '" autocomplete="off" style="width:6.5em;text-align:right"></span></div>'; }).join("") || '<div class="status">Nobody</div>';
+    h += L.map(x => { const v = tsGet(day, x.id, T.k), d = tsShow(T.u, v); return '<div class="rank"><span class="n"></span><span>' + esc(x.n) + '<small data-tsd="' + esc(x.id) + '">' + esc(d[0] + (d[1] ? " · " + d[1] : "")) + '</small></span><span class="m"><input type="text" data-tsa="' + esc(x.id) + '" data-wk="' + day + '" value="' + esc((tsAtt(day, x.id, T.k) || [v]).map(y => tsInVal(T.u, y)).join(", ")) + '" placeholder="' + ({ftin: "ft-in", in: "in", lb: "lb", reps: "reps", sec: "m:ss", m: "m", time: "m:ss", s2: "sec"})[T.u] + '" inputmode="' + (T.u === "ftin" || T.u === "sec" || T.u === "time" ? "text" : "decimal") + '" autocomplete="off" style="width:6.5em;text-align:right"></span></div>'; }).join("") || '<div class="status">Nobody</div>';
     return h + '</div></section>'; }
-  const prevWk = wks.filter(k => k < wk);
-  const L = actives(x => x.s === rkSex).map(x => ({x, v: tsGet(wk, x.id, T.k)})).filter(r => r.v != null).sort((p, q) => T.lo ? p.v - q.v : q.v - p.v);
-  h += L.map((r, i) => { const d = tsShow(T.u, r.v), pw = prevWk.find(k => tsGet(k, r.x.id, T.k) != null), pv = pw ? tsShow(T.u, tsGet(pw, r.x.id, T.k))[0] : "";
-    const at = tsAtt(wk, r.x.id, T.k);
-    return '<div class="rank"' + tmGo(r.x) + '><span class="n">' + (i + 1) + '</span><span>' + esc(r.x.n) + (at ? '<small>' + tsAttH(T, at, r.v) + '</small>' : '') + (pv ? '<small>' + fmtD(parseD(pw)) + ": " + esc(pv) + '</small>' : '') + '</span><span class="m">' + esc(d[0]) + (d[1] ? '<span class="met">' + esc(d[1]) + '</span>' : '') + '</span></div>'; }).join("") || '<div class="status">No marks</div>';
+  const prev = tsDays().filter(k => k < day), me0 = me();
+  const L = actives(x => x.s === rkSex).map(x => ({x, v: tsGet(day, x.id, T.k)})).filter(r => r.v != null).sort((p, q) => T.lo ? p.v - q.v : q.v - p.v);
+  L.forEach((r, i) => { r.p = i + 1; });
+  if (tsSort === "w") L.reverse(); else if (tsSort === "az" || tsSort === "za") { L.sort((p, q) => String(p.x.n).localeCompare(String(q.x.n))); if (tsSort === "za") L.reverse(); }
+  h += L.map(r => { const d = tsShow(T.u, r.v), pd = prev.find(k => tsGet(k, r.x.id, T.k) != null), pv = pd ? tsShow(T.u, tsGet(pd, r.x.id, T.k))[0] : "";
+    const at = tsAtt(day, r.x.id, T.k);
+    return '<div class="rank' + (me0 && r.x.id === me0.id ? " me" : "") + '"' + tmGo(r.x) + '><span class="n">' + r.p + '</span><span>' + esc(r.x.n) + (at ? '<small>' + tsAttH(T, at, r.v) + '</small>' : '') + (pv ? '<small>' + fmtD(parseD(pd)) + ": " + esc(pv) + '</small>' : '') + '</span><span class="m">' + esc(d[0]) + (d[1] ? '<span class="met">' + esc(d[1]) + '</span>' : '') + '</span></div>'; }).join("") || '<div class="status">No marks</div>';
   return h + '</div></section>'; }
 document.addEventListener("change", async e => { const t = e.target;
-  if (t.id === "tt-k") { tsK = t.value; renderRanks(); return; }
-  if (t.id === "tt-wk") { tsWk = t.value; renderRanks(); return; }
+  if (t.id === "tt-k") { tsK = t.value; if (tsMode === "r") tsDay = null; renderRanks(); return; }
+  if (t.id === "tt-wk") { tsWk = t.value; tsDay = null; renderRanks(); return; }
+  if (t.id === "tt-day") { tsDay = t.value; renderRanks(); return; }
   if (t.id === "tt-grp") { tsGrp = t.value; renderRanks(); return; }
-  const aid = t.dataset && t.dataset.tsa; if (!aid || !DB) return; const T = tsT(), sm = document.querySelector('[data-tsd="' + aid + '"]');
+  if (t.id === "tt-sort") { tsSort = t.value; renderRanks(); return; }
+  const aid = t.dataset && t.dataset.tsa; if (!aid || !DB || !tsOn()) return; const T = tsT(), sm = document.querySelector('[data-tsd="' + aid + '"]');
   const at = t.value.split(/[,;]/).map(x => x.trim()).filter(Boolean).map(x => tsParse(T.u, x));
   if (at.some(x => isNaN(x) || x < 0)) { if (sm) sm.textContent = "?"; return; }
   const ar = at.map(x => +x.toFixed(3)), v = ar.length ? (T.lo ? Math.min(...ar) : Math.max(...ar)) : null;
   try { await DB.doc("tests/" + t.dataset.wk).update({r: {[aid]: {[T.k]: v, [T.k + "_a"]: ar.length > 1 ? ar : null}}}); const d = tsShow(T.u, v); if (sm) sm.textContent = d[0] + (d[1] ? " · " + d[1] : ""); if (v !== null && document.activeElement !== t) t.value = ar.map(y => tsInVal(T.u, y)).join(", "); }
   catch (x) { if (sm) sm.textContent = "Not saved"; } });
-document.addEventListener("click", e => { const g = e.target.closest && e.target.closest("[data-tsgo]"); if (!g) return; e.preventDefault(); tsK = g.dataset.tsgo; tsWk = g.dataset.wk; tsMode = "r"; rkTab = RK.length; go("ranks"); });
-document.addEventListener("click", e => { const m = e.target.closest && e.target.closest("[data-tsm]"); if (!m) return; e.preventDefault(); if (tsMode !== m.dataset.tsm) { tsMode = m.dataset.tsm; tsWk = tsMode === "e" ? iso(mondayOf(TODAY)) : null; } renderRanks(); });
+document.addEventListener("click", e => { const g = e.target.closest && e.target.closest("[data-tsgo]"); if (!g) return; e.preventDefault(); tsK = g.dataset.tsgo; tsDay = g.dataset.wk; tsWk = iso(mondayOf(parseD(tsDay))); tsMode = "r"; rkTab = RK.length; go("ranks"); });
+document.addEventListener("click", e => { const m = e.target.closest && e.target.closest("[data-tsm]"); if (!m) return; e.preventDefault(); if (tsMode !== m.dataset.tsm) { tsMode = m.dataset.tsm; tsWk = tsMode === "e" ? iso(mondayOf(TODAY)) : null; tsDay = null; } renderRanks(); });
 
 /* ---------------- results history (profiles, meets, seasons) ---------------- */
 const HXO = ["100","200","400","800","1600","MILE","3200","HH","300H","4x100","4x200","4x400","4x800","SMR800","SMR1600","DMR","HJ","PV","LJ","TJ","SP","SP10","DT"];
