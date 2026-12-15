@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-15.5";
+window.JAG_BUILD = "2026-12-15.6";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1740,7 +1740,7 @@ document.addEventListener("input", e => {
 });
 function renderRanks(){
   const rkL = RK.concat(tsSee() ? ["Testing"] : []); if (rkTab >= rkL.length) rkTab = 0;
-  $("#rk-tabs").innerHTML = rkL.map((t, i) => '<button type="button" data-rk="' + i + '" aria-selected="' + (i === rkTab) + '">' + t + '</button>').join("");
+  $("#rk-tabs").innerHTML = '<select id="rk-sel" aria-label="Ranks view">' + rkL.map((t, i) => '<option value="' + i + '"' + (i === rkTab ? " selected" : "") + '>' + esc(t) + '</option>').join("") + '</select>';
   const el = $("#rk-body"), a = me(), st = statusHTML(); let h = "";
   const sexSeg = '<nav class="seg"><a href="#" data-sex="W"' + (rkSex === "W" ? ' aria-current="page"' : '') + '>Girls</a><a href="#" data-sex="M"' + (rkSex === "M" ? ' aria-current="page"' : '') + '>Boys</a></nav>';
   if (st && (rkTab < 3 || rkTab === 8)) { el.innerHTML = st; return; }
@@ -1825,7 +1825,7 @@ function tsView(){ const T = tsT(), wk = tsPickWk(), wks = tsWeeks(), dl = tsDay
   let h = (ed ? '<nav class="seg"><a href="#" data-tsm="r"' + (tsMode === "r" ? ' aria-current="page"' : '') + '>Results</a><a href="#" data-tsm="e"' + (tsMode === "e" ? ' aria-current="page"' : '') + '>Enter</a></nav>' : '') + '<section class="card"><div class="form" style="margin-top:0">' +
     sel("tt-k", "Test", tsOrder().map(t => [t.k, t.n]), T.k) + sel("tt-wk", "Week", wks.map(k => [k, "Week of " + fmtD(parseD(k))]), wk) +
     (dl.length ? sel("tt-day", "Day", dl.map(d => [d, tsDayN(d)]), day) : '') +
-    (tsMode === "e" ? sel("tt-grp", "Group", [["", "All"]].concat(GROUPS.filter(g => g[0] !== "relays").map(g => [g[0], g[1]])), tsGrp) : sel("tt-sort", "Sort", [["b", "1st - worst"], ["w", "Worst - 1st"], ["az", "A-Z"], ["za", "Z-A"]], tsSort)) + '</div><div style="margin-top:10px">';
+    (tsMode === "e" ? sel("tt-grp", "Group", [["", "All"]].concat(GROUPS.filter(g => g[0] !== "relays").map(g => [g[0], g[1]])), tsGrp) : sel("tt-sort", "Sort", [["b", "Top to bottom"], ["w", "Bottom to top"], ["az", "A-Z"], ["za", "Z-A"]], tsSort)) + '</div><div style="margin-top:10px">';
   if (!day) return h + '<div class="status">No marks</div></div></section>';
   if (tsMode === "e") { const L = actives(x => x.s === rkSex && (!tsGrp || inGrp(tsGrp)(x)));
     h += L.map(x => { const v = tsGet(day, x.id, T.k), d = tsShow(T.u, v, T); return '<div class="rank"><span class="n"></span><span>' + esc(x.n) + '<small data-tsd="' + esc(x.id) + '">' + esc(d[0] + (d[1] ? " · " + d[1] : "")) + '</small></span><span class="m"><input type="text" data-tsa="' + esc(x.id) + '" data-wk="' + day + '" value="' + esc((tsAtt(day, x.id, T.k) || [v]).map(y => tsInVal(T.u, y)).join(", ")) + '" placeholder="' + ({ftin: "ft-in", in: "in", lb: "lb", reps: "reps", sec: "m:ss", m: "m", time: "m:ss", s2: "sec"})[T.u] + '" inputmode="' + (T.u === "ftin" || T.u === "sec" || T.u === "time" ? "text" : "decimal") + '" autocomplete="off" style="width:6.5em;text-align:right"></span></div>'; }).join("") || '<div class="status">Nobody</div>';
@@ -1844,6 +1844,7 @@ document.addEventListener("change", async e => { const t = e.target;
   if (t.id === "tt-day") { tsDay = t.value; renderRanks(); return; }
   if (t.id === "tt-grp") { tsGrp = t.value; renderRanks(); return; }
   if (t.id === "tt-sort") { tsSort = t.value; renderRanks(); return; }
+  if (t.id === "rk-sel") { rkTab = +t.value; renderRanks(); return; }
   const aid = t.dataset && t.dataset.tsa; if (!aid || !DB || !tsOn()) return; const T = tsT(), sm = document.querySelector('[data-tsd="' + aid + '"]');
   const at = t.value.split(/[,;]/).map(x => x.trim()).filter(Boolean).map(x => tsParse(T.u, x));
   if (at.some(x => isNaN(x) || x < 0)) { if (sm) sm.textContent = "?"; return; }
