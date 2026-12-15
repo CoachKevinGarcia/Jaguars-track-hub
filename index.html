@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-15.4";
+window.JAG_BUILD = "2026-12-15.5";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1796,12 +1796,12 @@ function tsParse(u, raw){ const m = String(raw == null ? "" : raw).trim().toLowe
   if (u === "m") return /yd|yard/.test(m) ? n[0] * 0.9144 : n[0];
   if (u === "sec" || u === "time") return n.length > 1 ? n[0] * 60 + n[1] : n[0];
   return n[0]; }
-function tsShow(u, v){ if (v == null || isNaN(v)) return ["", ""];
+function tsShow(u, v, T){ if (v == null || isNaN(v)) return ["", ""];
   if (u === "ftin") { const q = tsR1(v, .25), f = Math.floor(q / 12); return [f + "' " + tsNum(q - f * 12) + '"', metric(v)]; }
   if (u === "in") return [tsNum(tsR1(v, .25)) + '"', Math.round(v * 2.54) + " cm"];
   if (u === "lb") return [Math.round(v) + " lb", Math.round(v / 2.20462) + " kg"];
   if (u === "reps") return [String(v), ""];
-  if (u === "s2") return [v.toFixed(2), ""];
+  if (u === "s2") { const dm = T && (T.d || +((String(T.n).match(/^(\d+) ?m fly/i) || [])[1] || 0)); return [v.toFixed(2), dm && v > 0 ? (dm / v * 2.23694).toFixed(1) + " mph" : ""]; }
   if (u === "m") return [Math.round(v / 0.9144) + " yd", Math.round(v) + " m"];
   const mm = Math.floor(v / 60), ss = v - mm * 60, sx = u === "time" ? ss.toFixed(1).replace(/\.0$/, "") : String(Math.round(ss)); return [mm + ":" + (ss < 10 ? "0" : "") + sx, ""]; }
 const tsInVal = (u, v) => { const d = tsShow(u, v); return u === "m" ? (v == null ? "" : tsNum(tsR1(v, .1))) : d[0]; };
@@ -1809,6 +1809,7 @@ const tsDay0 = () => { const t = iso(TODAY), m = iso(mondayOf(TODAY)); return TO
 const tsWD = (wk, i) => { const d = parseD(wk); d.setDate(d.getDate() + i); return iso(d); };
 const tsHas = (day, k) => { const R = (S.tests[day] || {}).r || {}; return Object.keys(R).some(a => (R[a] || {})[k] != null); };
 const tsAny = day => Object.keys((S.tests[day] || {}).r || {}).length > 0;
+function tsOrder(){ const D = tsDays(), last = k => D.find(d => tsHas(d, k)) || ""; return TESTS.map((t, i) => ({t, i, l: last(t.k)})).sort((a, b) => (b.l > a.l) - (b.l < a.l) || a.i - b.i).map(x => x.t); }
 function tsDays(){ return Object.keys(S.tests).filter(k => /^\d{4}-\d\d-\d\d$/.test(k) && tsAny(k)).sort().reverse(); }
 function tsWeeks(){ return [...new Set(tsDays().map(k => iso(mondayOf(parseD(k)))).concat(iso(mondayOf(TODAY))))].sort().reverse(); }
 function tsPickWk(){ const w = tsWeeks(); if (tsWk && w.includes(tsWk)) return tsWk; if (tsMode === "e") return iso(mondayOf(TODAY)); const d = tsDays().find(k => tsHas(k, tsK)); return d ? iso(mondayOf(parseD(d))) : w[0]; }
@@ -1822,18 +1823,18 @@ function tsView(){ const T = tsT(), wk = tsPickWk(), wks = tsWeeks(), dl = tsDay
   if (!ed) tsMode = "r";
   const sel = (id, lab, opts, cur) => '<label>' + lab + '<select id="' + id + '">' + opts.map(o => '<option value="' + o[0] + '"' + (o[0] === cur ? " selected" : "") + '>' + esc(o[1]) + '</option>').join("") + '</select></label>';
   let h = (ed ? '<nav class="seg"><a href="#" data-tsm="r"' + (tsMode === "r" ? ' aria-current="page"' : '') + '>Results</a><a href="#" data-tsm="e"' + (tsMode === "e" ? ' aria-current="page"' : '') + '>Enter</a></nav>' : '') + '<section class="card"><div class="form" style="margin-top:0">' +
-    sel("tt-k", "Test", TESTS.map(t => [t.k, t.n]), T.k) + sel("tt-wk", "Week", wks.map(k => [k, "Week of " + fmtD(parseD(k))]), wk) +
+    sel("tt-k", "Test", tsOrder().map(t => [t.k, t.n]), T.k) + sel("tt-wk", "Week", wks.map(k => [k, "Week of " + fmtD(parseD(k))]), wk) +
     (dl.length ? sel("tt-day", "Day", dl.map(d => [d, tsDayN(d)]), day) : '') +
     (tsMode === "e" ? sel("tt-grp", "Group", [["", "All"]].concat(GROUPS.filter(g => g[0] !== "relays").map(g => [g[0], g[1]])), tsGrp) : sel("tt-sort", "Sort", [["b", "1st - worst"], ["w", "Worst - 1st"], ["az", "A-Z"], ["za", "Z-A"]], tsSort)) + '</div><div style="margin-top:10px">';
   if (!day) return h + '<div class="status">No marks</div></div></section>';
   if (tsMode === "e") { const L = actives(x => x.s === rkSex && (!tsGrp || inGrp(tsGrp)(x)));
-    h += L.map(x => { const v = tsGet(day, x.id, T.k), d = tsShow(T.u, v); return '<div class="rank"><span class="n"></span><span>' + esc(x.n) + '<small data-tsd="' + esc(x.id) + '">' + esc(d[0] + (d[1] ? " · " + d[1] : "")) + '</small></span><span class="m"><input type="text" data-tsa="' + esc(x.id) + '" data-wk="' + day + '" value="' + esc((tsAtt(day, x.id, T.k) || [v]).map(y => tsInVal(T.u, y)).join(", ")) + '" placeholder="' + ({ftin: "ft-in", in: "in", lb: "lb", reps: "reps", sec: "m:ss", m: "m", time: "m:ss", s2: "sec"})[T.u] + '" inputmode="' + (T.u === "ftin" || T.u === "sec" || T.u === "time" ? "text" : "decimal") + '" autocomplete="off" style="width:6.5em;text-align:right"></span></div>'; }).join("") || '<div class="status">Nobody</div>';
+    h += L.map(x => { const v = tsGet(day, x.id, T.k), d = tsShow(T.u, v, T); return '<div class="rank"><span class="n"></span><span>' + esc(x.n) + '<small data-tsd="' + esc(x.id) + '">' + esc(d[0] + (d[1] ? " · " + d[1] : "")) + '</small></span><span class="m"><input type="text" data-tsa="' + esc(x.id) + '" data-wk="' + day + '" value="' + esc((tsAtt(day, x.id, T.k) || [v]).map(y => tsInVal(T.u, y)).join(", ")) + '" placeholder="' + ({ftin: "ft-in", in: "in", lb: "lb", reps: "reps", sec: "m:ss", m: "m", time: "m:ss", s2: "sec"})[T.u] + '" inputmode="' + (T.u === "ftin" || T.u === "sec" || T.u === "time" ? "text" : "decimal") + '" autocomplete="off" style="width:6.5em;text-align:right"></span></div>'; }).join("") || '<div class="status">Nobody</div>';
     return h + '</div></section>'; }
   const prev = tsDays().filter(k => k < day), me0 = me();
   const L = actives(x => x.s === rkSex).map(x => ({x, v: tsGet(day, x.id, T.k)})).filter(r => r.v != null).sort((p, q) => T.lo ? p.v - q.v : q.v - p.v);
   L.forEach((r, i) => { r.p = i + 1; });
   if (tsSort === "w") L.reverse(); else if (tsSort === "az" || tsSort === "za") { L.sort((p, q) => String(p.x.n).localeCompare(String(q.x.n))); if (tsSort === "za") L.reverse(); }
-  h += L.map(r => { const d = tsShow(T.u, r.v), pd = prev.find(k => tsGet(k, r.x.id, T.k) != null), pv = pd ? tsShow(T.u, tsGet(pd, r.x.id, T.k))[0] : "";
+  h += L.map(r => { const d = tsShow(T.u, r.v, T), pd = prev.find(k => tsGet(k, r.x.id, T.k) != null), pv = pd ? tsShow(T.u, tsGet(pd, r.x.id, T.k))[0] : "";
     const at = tsAtt(day, r.x.id, T.k);
     return '<div class="rank' + (me0 && r.x.id === me0.id ? " me" : "") + '"' + tmGo(r.x) + '><span class="n">' + r.p + '</span><span>' + esc(r.x.n) + (at ? '<small>' + tsAttH(T, at, r.v) + '</small>' : '') + (pv ? '<small>' + fmtD(parseD(pd)) + ": " + esc(pv) + '</small>' : '') + '</span><span class="m">' + esc(d[0]) + (d[1] ? '<span class="met">' + esc(d[1]) + '</span>' : '') + '</span></div>'; }).join("") || '<div class="status">No marks</div>';
   return h + '</div></section>'; }
@@ -1847,7 +1848,7 @@ document.addEventListener("change", async e => { const t = e.target;
   const at = t.value.split(/[,;]/).map(x => x.trim()).filter(Boolean).map(x => tsParse(T.u, x));
   if (at.some(x => isNaN(x) || x < 0)) { if (sm) sm.textContent = "?"; return; }
   const ar = at.map(x => +x.toFixed(3)), v = ar.length ? (T.lo ? Math.min(...ar) : Math.max(...ar)) : null;
-  try { await DB.doc("tests/" + t.dataset.wk).update({r: {[aid]: {[T.k]: v, [T.k + "_a"]: ar.length > 1 ? ar : null}}}); const d = tsShow(T.u, v); if (sm) sm.textContent = d[0] + (d[1] ? " · " + d[1] : ""); if (v !== null && document.activeElement !== t) t.value = ar.map(y => tsInVal(T.u, y)).join(", "); }
+  try { await DB.doc("tests/" + t.dataset.wk).update({r: {[aid]: {[T.k]: v, [T.k + "_a"]: ar.length > 1 ? ar : null}}}); const d = tsShow(T.u, v, T); if (sm) sm.textContent = d[0] + (d[1] ? " · " + d[1] : ""); if (v !== null && document.activeElement !== t) t.value = ar.map(y => tsInVal(T.u, y)).join(", "); }
   catch (x) { if (sm) sm.textContent = "Not saved"; } });
 document.addEventListener("click", e => { const g = e.target.closest && e.target.closest("[data-tsgo]"); if (!g) return; e.preventDefault(); tsK = g.dataset.tsgo; tsDay = g.dataset.wk; tsWk = iso(mondayOf(parseD(tsDay))); tsMode = "r"; rkTab = RK.length; go("ranks"); });
 document.addEventListener("click", e => { const m = e.target.closest && e.target.closest("[data-tsm]"); if (!m) return; e.preventDefault(); if (tsMode !== m.dataset.tsm) { tsMode = m.dataset.tsm; tsWk = tsMode === "e" ? iso(mondayOf(TODAY)) : null; tsDay = null; } renderRanks(); });
