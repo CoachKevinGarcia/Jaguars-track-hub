@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-15.2";
+window.JAG_BUILD = "2026-12-15.3";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -366,6 +366,7 @@ window.JAG_BUILD = "2026-12-15.2";
 #hub .row .v .ln.no{display:grid;grid-template-columns:26px 1fr;gap:4px}
 #hub .row .v .ln.no b{font-family:var(--display);font-weight:600;letter-spacing:.02em}
 #hub .row .v .ln.no span{min-width:0}
+#hub .row .v .ln.no a.tslk{min-width:0;text-decoration:underline;text-underline-offset:3px}
 #hub .row .v .ln + .ln{margin-top:6px}
 #hub .row.sameday{border-top:0;padding-top:2px;margin-top:0}
 #hub .row.sameday .k{color:var(--muted);letter-spacing:.05em}
@@ -1660,30 +1661,30 @@ function renderToday(){
   const mon = mondayOf(TODAY), nextMon = new Date(mon), lastMon = new Date(mon); nextMon.setDate(nextMon.getDate() + 7); lastMon.setDate(lastMon.getDate() - 7);
   const wkThis = posted(tdGroup, mon), wkNext = posted(tdGroup, nextMon), wkLast = posted(tdGroup, lastMon);
   const lvHTML = t => esc(t).replace(/\b(Foundation|Developing|Emerging|Elite)\b/g, m => '<b class="lv lv-' + m.toLowerCase() + '">' + m + '</b>');
-  const vHTML = v => { const L = String(v || "").split("\n"); if (L.length < 2 && L[0].indexOf("\t") < 0) return esc(L[0]); return L.map(l => { const t = l.indexOf("\t"); if (t < 0) return '<span class="ln">' + esc(l) + '</span>'; const lab = l.slice(0, t), txt = l.slice(t + 1); if (lab === "-") { const ORD = ["foundation", "developing", "emerging", "elite"], ms = [...new Set((txt.match(/\b(Foundation|Developing|Emerging|Elite)\b/g) || []).map(x => x.toLowerCase()))].sort((x, y) => ORD.indexOf(x) - ORD.indexOf(y)); const dot = ms.length > 1 ? '<i class="dot" style="background:linear-gradient(135deg,var(--lv-' + ms[0] + ') 50%,var(--lv-' + ms[ms.length - 1] + ') 50%)"></i>' : '<i class="dot' + (ms.length ? " lv-" + ms[0] : "") + '"></i>'; return '<span class="ln lvl">' + dot + '<span>' + lvHTML(txt) + '</span></span>'; } return '<span class="ln no"><b>' + esc(lab) + '</b><span>' + esc(txt) + '</span></span>'; }).join(""); };
-  const rowsHTML = (list, dateOf) => { let n = 0; return list.map((s, i) => { const same = i && list[i - 1].days === s.days; if (!same) n = 0;
+  const vHTML = (v, wk) => { const L = String(v || "").split("\n"); if (L.length < 2 && L[0].indexOf("\t") < 0) return esc(L[0]); return L.map(l => { const t = l.indexOf("\t"); if (t < 0) return '<span class="ln">' + esc(l) + '</span>'; const lab = l.slice(0, t), txt = l.slice(t + 1); if (lab === "-") { const ORD = ["foundation", "developing", "emerging", "elite"], ms = [...new Set((txt.match(/\b(Foundation|Developing|Emerging|Elite)\b/g) || []).map(x => x.toLowerCase()))].sort((x, y) => ORD.indexOf(x) - ORD.indexOf(y)); const dot = ms.length > 1 ? '<i class="dot" style="background:linear-gradient(135deg,var(--lv-' + ms[0] + ') 50%,var(--lv-' + ms[ms.length - 1] + ') 50%)"></i>' : '<i class="dot' + (ms.length ? " lv-" + ms[0] : "") + '"></i>'; return '<span class="ln lvl">' + dot + '<span>' + lvHTML(txt) + '</span></span>'; } const tk = tsLink(txt, wk); return '<span class="ln no"><b>' + esc(lab) + '</b>' + (tk ? '<a href="#ranks" class="tslk" data-tsgo="' + tk + '" data-wk="' + wk + '">' + esc(txt) + '</a>' : '<span>' + esc(txt) + '</span>') + '</span>'; }).join(""); };
+  const rowsHTML = (list, dateOf, wk) => { let n = 0; return list.map((s, i) => { const same = i && list[i - 1].days === s.days; if (!same) n = 0;
     const dt = dateOf ? dateOf(s.days) : null, tags = dt && !same ? dayTags(dt) : [], off = /^no practice$/i.test(s.k);
     let v = String(s.v || ""); if (tags.some(t => t.n.toLowerCase() === v.replace(/\.$/, "").trim().toLowerCase())) v = "";
     if (v && !off && v.indexOf("\t") < 0 && v.indexOf("\n") < 0) v = (n + 1) + "\t" + v;
     v.split("\n").forEach(l => { const t = l.indexOf("\t"); if (t > 0 && l.slice(0, t) !== "-") n++; });
     const chips = tags.map(t => '<span class="chip flag rowflag">' + esc(t.t) + '</span>').join(""), rc = s.chip ? '<span class="chip rowchip">' + esc(s.chip) + '</span>' : '';
-    if (dateOf) { const dy = '<span class="dy">' + esc(s.days) + '<small class="dt">' + (dt.getMonth() + 1) + "/" + dt.getDate() + '</small></span>', body = chips + (s.home ? '<span class="chip hw">Home workout</span>' : '') + rc + vHTML(v);
-      if (same) return '<div class="row sameday"><div class="k"><span aria-hidden="true">&#8627;</span>&nbsp;' + esc(s.k) + '</div><div class="v">' + rc + vHTML(v) + '</div></div>';
+    if (dateOf) { const dy = '<span class="dy">' + esc(s.days) + '<small class="dt">' + (dt.getMonth() + 1) + "/" + dt.getDate() + '</small></span>', body = chips + (s.home ? '<span class="chip hw">Home workout</span>' : '') + rc + vHTML(v, wk);
+      if (same) return '<div class="row sameday"><div class="k"><span aria-hidden="true">&#8627;</span>&nbsp;' + esc(s.k) + '</div><div class="v">' + rc + vHTML(v, wk) + '</div></div>';
       return '<div class="row dayhd">' + dy + '<span class="nm">' + esc(s.k) + '</span><span></span></div>' + (body ? '<div class="row sameday"><div class="k"></div><div class="v">' + body + '</div></div>' : ''); }
-    if (same) return '<div class="row sameday"><div class="k"><span aria-hidden="true">&#8627;</span>&nbsp;' + esc(s.k) + '</div><div class="v">' + rc + vHTML(v) + '</div></div>';
-    return '<div class="row dayfirst' + (v || chips ? "" : " solo") + (!v && !chips && list[i + 1] && list[i + 1].days === s.days ? " hdr" : "") + '"><div class="k"><span class="dy">' + esc(s.days) + (dt ? '<small class="dt">' + (dt.getMonth() + 1) + "/" + dt.getDate() + '</small>' : '') + '</span><span class="nm">' + esc(s.k) + '</span></div>' + (v || chips || rc ? '<div class="v">' + chips + (s.home ? '<span class="chip hw">Home workout</span>' : '') + rc + vHTML(v) + '</div>' : '') + '</div>'; }).join(""); };
+    if (same) return '<div class="row sameday"><div class="k"><span aria-hidden="true">&#8627;</span>&nbsp;' + esc(s.k) + '</div><div class="v">' + rc + vHTML(v, wk) + '</div></div>';
+    return '<div class="row dayfirst' + (v || chips ? "" : " solo") + (!v && !chips && list[i + 1] && list[i + 1].days === s.days ? " hdr" : "") + '"><div class="k"><span class="dy">' + esc(s.days) + (dt ? '<small class="dt">' + (dt.getMonth() + 1) + "/" + dt.getDate() + '</small>' : '') + '</span><span class="nm">' + esc(s.k) + '</span></div>' + (v || chips || rc ? '<div class="v">' + chips + (s.home ? '<span class="chip hw">Home workout</span>' : '') + rc + vHTML(v, wk) + '</div>' : '') + '</div>'; }).join(""); };
   const onDay = (wk, d) => wk ? wk.rows.filter(s => String(s.days).indexOf(DOW[d.getDay()]) >= 0) : [];
   const pe = CAL.find(e => e.kind === "practice" && e.d === iso(TODAY)), nm = CAL.find(e => e.kind === "meet" && parseD(e.d) >= TODAY && !isLocked(e));
   const t0 = onDay(wkThis, TODAY).filter(s => !(/^no practice$/i.test(s.k) && !s.v)), offToday = !pe || isOff(pe);
   const hwToday = offToday && t0.some(s => s.home);
   const top = pe && !offToday ? rsvpCard(pe, tdGroup) : '<section class="card rsv practice"><div class="rs-head daycard" style="border:0;margin:0;padding:0"><b><span class="dyf" data-f="' + DOWF[TODAY.getDay()] + '" data-s="' + DOW[TODAY.getDay()] + '">' + DOWF[TODAY.getDay()] + '</span>' + ", " + fmtD(TODAY) + ' <span class="dot">·</span> <span class="hl2">' + (hwToday ? "Home workout" : "No practice") + '</span></b></div></section>';
-  const raw0 = onDay(wkThis, TODAY); const under = t0.length ? rowsHTML(t0) : offToday ? "" : raw0.length ? rowsHTML(raw0) : '<div class="row"><div class="v" style="grid-column:1 / -1"><span class="chip" style="margin:0">Not posted</span></div></div>';
+  const raw0 = onDay(wkThis, TODAY); const under = t0.length ? rowsHTML(t0, null, iso(mon)) : offToday ? "" : raw0.length ? rowsHTML(raw0, null, iso(mon)) : '<div class="row"><div class="v" style="grid-column:1 / -1"><span class="chip" style="margin:0">Not posted</span></div></div>';
   const relToday = tdGroup !== "relays" && a && inGrp("relays")(a) && onDay(posted("relays", mon), TODAY).some(s => !/^no practice$/i.test(s.k));
   let h = '<section class="card tdc' + (hwToday ? " hwh" : "") + '">' + top + (relToday ? '<div class="tdrows" style="padding-top:10px"><a href="#" data-g="relays" class="chip rt">Relays today &rsaquo;</a></div>' : '') + (under ? '<div class="tdrows">' + under + '</div>' : '') + '</section>' + (nm && tdGroup !== "relays" ? '<h4>Upcoming meet</h4>' + rsvpCard(nm, tdGroup) : '') + '<details class="card fold"><summary>Warm-up</summary>' + $("#warmup-tpl").innerHTML + '</details>';
-  const weekRows = (rows, m) => { const D6 = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]; if (!rows.every(r => DOW.indexOf(r.days) >= 0)) return rowsHTML(rows);
+  const weekRows = (rows, m) => { const D6 = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]; if (!rows.every(r => DOW.indexOf(r.days) >= 0)) return rowsHTML(rows, null, iso(m));
     const dateOf = d => { const x = new Date(m); x.setDate(x.getDate() + DOW.indexOf(d) - 1); return x; };
     return (rows.some(r => r.days === "Sun") ? ["Sun"] : []).concat(D6).map(d => { const rs = rows.filter(r => r.days === d), dt = dateOf(d), tg = dayTags(dt); let h;
-      if (rs.length) h = rowsHTML(rs, dateOf);
+      if (rs.length) h = rowsHTML(rs, dateOf, iso(m));
       else h = '<div class="row dayhd"><span class="dy">' + d + '<small class="dt">' + (dt.getMonth() + 1) + "/" + dt.getDate() + '</small></span><span class="nm"><span class="chip" style="margin:0">Not posted</span></span><span></span></div>' + (tg.length ? '<div class="row sameday"><div class="k"></div><div class="v">' + tg.map(t => '<span class="chip flag rowflag">' + esc(t.t) + '</span>').join("") + '</div></div>' : '');
       return iso(dt) === iso(TODAY) ? '<div class="daytoday">' + h + '</div>' : h; }).join(""); };
   const weekBox = (m, wk, lab, open) => { const end = new Date(m); end.setDate(end.getDate() + 5); const tg = weekTags(m), nt = wk && wk.note;
@@ -1782,6 +1783,8 @@ function renderRanks(){
 /* ---------------- testing (coaches) ---------------- */
 const TESTS = [{k: "bj", n: "Standing broad jump", u: "ftin"}, {k: "tj", n: "Standing triple jump", u: "ftin"}, {k: "vj", n: "Vertical jump", u: "in"}, {k: "mb", n: "Overhead med ball throw", u: "ftin"}, {k: "dl", n: "Trap bar deadlift", u: "lb"}, {k: "pu", n: "Push-up test", u: "reps"}, {k: "dh", n: "Dead hang test", u: "sec"}, {k: "r23", n: "23 seconds boys, 27 seconds girls", u: "m"}, {k: "m16", n: "1600 m", u: "time", lo: true}, {k: "f10", n: "10m fly", u: "s2", lo: true}];
 const tsOn = () => !viewAs && !!(window.JAG && JAG.me && !JAG.me.athlete);
+const TSRX = {bj: /broad jump/i, tj: /triple jump/i, vj: /vertical jump/i, mb: /med(icine)? ball/i, dl: /deadlift/i, pu: /push-?ups?\b/i, dh: /dead hang/i, r23: /\b23 seconds\b/i, m16: /^1600 ?m\b(?!.*pace)/i, f10: /\b10 ?-?m(eters?)? fl(y|ys|ies)\b/i};
+function tsLink(txt, wk){ if (!wk || !tsOn()) return ""; const R = (S.tests[wk] || {}).r || {}; return Object.keys(TSRX).find(k => TSRX[k].test(txt) && Object.keys(R).some(a => (R[a] || {})[k] != null)) || ""; }
 let tsK = "bj", tsWk = null, tsMode = "r", tsGrp = "";
 const tsT = () => TESTS.find(t => t.k === tsK) || TESTS[0];
 const tsR1 = (x, q) => Math.round(x / q) * q, tsNum = x => String(+x.toFixed(2));
@@ -1829,6 +1832,7 @@ document.addEventListener("change", async e => { const t = e.target;
   const ar = at.map(x => +x.toFixed(3)), v = ar.length ? (T.lo ? Math.min(...ar) : Math.max(...ar)) : null;
   try { await DB.doc("tests/" + t.dataset.wk).update({r: {[aid]: {[T.k]: v, [T.k + "_a"]: ar.length > 1 ? ar : null}}}); const d = tsShow(T.u, v); if (sm) sm.textContent = d[0] + (d[1] ? " · " + d[1] : ""); if (v !== null && document.activeElement !== t) t.value = ar.map(y => tsInVal(T.u, y)).join(", "); }
   catch (x) { if (sm) sm.textContent = "Not saved"; } });
+document.addEventListener("click", e => { const g = e.target.closest && e.target.closest("[data-tsgo]"); if (!g) return; e.preventDefault(); tsK = g.dataset.tsgo; tsWk = g.dataset.wk; tsMode = "r"; rkTab = RK.length; go("ranks"); });
 document.addEventListener("click", e => { const m = e.target.closest && e.target.closest("[data-tsm]"); if (!m) return; e.preventDefault(); if (tsMode !== m.dataset.tsm) { tsMode = m.dataset.tsm; tsWk = tsMode === "e" ? iso(mondayOf(TODAY)) : null; } renderRanks(); });
 
 /* ---------------- results history (profiles, meets, seasons) ---------------- */
