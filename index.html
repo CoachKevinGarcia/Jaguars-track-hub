@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-15.8";
+window.JAG_BUILD = "2026-12-15.9";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -955,7 +955,7 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
       </div>
       <div class="two">
         <label>Group<select id="ts-grp"><option value="">Everyone</option><option value="sprint">Sprints</option><option value="distance">Distance</option><option value="jumps">Jumps</option><option value="hurdles">Hurdles</option><option value="throws">Throws</option></select></label>
-        <label>Boys or girls<select id="ts-sex"><option value="">Both</option><option value="M">Boys</option><option value="W">Girls</option></select></label>
+        <label>Boys or girls<select id="ts-sex"><option value="">Mixed</option><option value="M">Boys</option><option value="W">Girls</option></select></label>
       </div>
       <label>Date<input type="date" id="ts-date"></label>
     </div>
@@ -1707,9 +1707,9 @@ function renderToday(){
 }
 
 /* ---------------- rankings ---------------- */
-const RK = ["PRs", "Recent", "Improved", "Points", "Records", "CIF & League", "Seasons", "Meets"]; const recKey = t => { t = String(t); const m = t.match(/^(100|200|400|800|1600|3200) Meters$/); if (m) return m[1]; if (/Hurdles/.test(t)) return /^300/.test(t) ? "300H" : "HH"; if (/^Shot Put (12lb|4kg)/.test(t)) return "SP"; return ({"Discus": "DT", "High Jump": "HJ", "Long Jump": "LJ", "Triple Jump": "TJ"})[t] || null; };
+const RK = ["PRs", "Recent", "Improved", "Points", "Records", "CIF & League", "Seasons", "Meets"]; const recKey = t => { t = String(t); const m = t.match(/^(100|200|400|800|1600|3200) Meters$/); if (m) return m[1]; if (/Hurdles/.test(t)) return /^300/.test(t) ? "300H" : "HH"; if (/^Shot Put( (12lb|4kg))?$/.test(t)) return "SP"; return ({"Discus": "DT", "High Jump": "HJ", "Long Jump": "LJ", "Triple Jump": "TJ"})[t] || null; };
 let rkSeason = null, recSel = null, recEv = 0, recTm = "A", recQ = "", rkTab = 0, rkEv = "100", rkSex = "W", rkSquad = "Girls Varsity";
-const evN = (e, sx) => e === "HH" ? (sx === "W" ? "100 hurdles" : sx === "M" ? "110 hurdles" : EVNAME.HH) : EVNAME[e];
+const evN = (e, sx) => e === "HH" ? (sx === "W" ? "100 hurdles" : sx === "M" ? "110 hurdles" : sx === "A" ? "100/110 hurdles" : EVNAME.HH) : EVNAME[e];
 const rankOf = (a, e) => { const b = best(a, e); if (!b) return ""; const hi = FIELD.has(e); return 1 + actives(x => x.s === a.s && x.id !== a.id).filter(x => { const o = best(x, e); return o && (hi ? o.v > b.v : o.v < b.v); }).length; };
 let curMate = null, rkY = 0;
 const byName = n => actives().find(x => x.n.toLowerCase() === String(n || "").toLowerCase()) || null;
@@ -1737,7 +1737,8 @@ let recAll = null;
 function recSet(){ if (rkSex !== "A") return S.recs[rkSex === "W" ? "girls" : "boys"]; const G = S.recs.girls, B = S.recs.boys; if (!G && !B) return null;
   if (recAll && recAll.g === G && recAll.b === B) return recAll.R;
   const tag = (L, sx) => (L || []).map(x => Object.assign({}, x, {_s: sx})), ord = [], by = {};
-  [[G, "W"], [B, "M"]].forEach(([X, sx]) => ((X && X.events) || []).forEach(E => { let M = by[E.t]; if (!M) { M = by[E.t] = {t: E.t, rows: [], a: []}; ord.push(M); } M.rows.push(...tag(E.rows, sx)); M.a.push(...tag(E.a || E.rows, sx)); }));
+  const mx = t => /^1[01]0m Hurdles$/.test(t) ? "100/110m Hurdles" : /^Shot Put (12lb|4kg)$/.test(t) ? "Shot Put" : t;
+  [[G, "W"], [B, "M"]].forEach(([X, sx]) => { let at = -1; ((X && X.events) || []).forEach(E => { const t = mx(E.t); let M = by[t]; if (!M) { M = by[t] = {t, rows: [], a: []}; ord.splice(at + 1, 0, M); } at = ord.indexOf(M); M.rows.push(...tag(E.rows, sx)); M.a.push(...tag(E.a || E.rows, sx)); }); });
   const fl = E => recFld(E), val = (E, m) => hxV(fl(E) ? "LJ" : "100", m), srt = (E, L) => L.sort((p, q) => { const a = val(E, p.m), b = val(E, q.m); if (a == null) return 1; if (b == null) return -1; return fl(E) ? b - a : a - b; });
   ord.forEach(M => { srt(M, M.rows); srt(M, M.a); });
   const asof = [G && G.asof, B && B.asof].filter(Boolean).sort().pop(); recAll = {g: G, b: B, R: {events: ord, asof}}; return recAll.R; }
@@ -1758,7 +1759,7 @@ function renderRanks(){
   const rkL = RK.concat(tsSee() ? ["Testing"] : []); if (rkTab >= rkL.length) rkTab = 0;
   $("#rk-tabs").innerHTML = '<select id="rk-sel" aria-label="Ranks view">' + rkL.map((t, i) => '<option value="' + i + '"' + (i === rkTab ? " selected" : "") + '>' + esc(t) + '</option>').join("") + '</select>';
   const el = $("#rk-body"), a = me(), st = statusHTML(); let h = "";
-  const sexSeg = '<nav class="seg">' + [["W", "Girls"], ["M", "Boys"], ["A", "All"]].map(x => '<a href="#" data-sex="' + x[0] + '"' + (rkSex === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>').join("") + '</nav>';
+  const sexSeg = '<nav class="seg">' + [["W", "Girls"], ["M", "Boys"], ["A", "Mixed"]].map(x => '<a href="#" data-sex="' + x[0] + '"' + (rkSex === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>').join("") + '</nav>';
   if (st && (rkTab < 3 || rkTab === 8)) { el.innerHTML = st; return; }
   if (rkTab === 8) { el.innerHTML = sexSeg + tsView(); $("#rk-sub").textContent = ""; return; }
   if ((rkTab >= 4 && rkTab <= 7) || recQ.trim()) hxGet();
