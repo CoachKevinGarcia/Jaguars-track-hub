@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-16.1";
+window.JAG_BUILD = "2026-12-16.2";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -272,6 +272,8 @@ window.JAG_BUILD = "2026-12-16.1";
 #hub .card.tdc .tdrows .row:first-child{border-top:0}
 #hub .card.tdc .tdrows .row .k .dy{display:none}
 #hub .card.tdc .tdrows .row.dayfirst .k .nm{font-size:15px;color:var(--ink);margin:0}
+#hub .card.tdc .tdrows .row{grid-template-columns:1fr;row-gap:6px}
+#hub .card.tdc .tdrows .row.nok > .k{display:none}
 #hub #sc-season .nextm{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin:6px 0 14px}
 #hub #sc-season .nextm span{font-size:14px;opacity:.9;display:block}
 #hub #sc-season .nextm span b{display:block;font-family:var(--display);font-size:22px;letter-spacing:.03em;text-transform:uppercase;opacity:1;line-height:1.15;margin:2px 0}
@@ -1679,7 +1681,7 @@ function renderToday(){
       if (same) return '<div class="row sameday wkb"><div class="v"><span class="ln sk"><span aria-hidden="true">&#8627;</span>&nbsp;' + esc(s.k) + '</span>' + rc + vHTML(v, wk) + '</div></div>';
       return '<div class="row dayhd">' + dy + '<span class="nm">' + esc(s.k) + '</span><span></span></div>' + (body ? '<div class="row sameday wkb"><div class="v">' + body + '</div></div>' : ''); }
     if (same) return '<div class="row sameday"><div class="k"><span aria-hidden="true">&#8627;</span>&nbsp;' + esc(s.k) + '</div><div class="v">' + rc + vHTML(v, wk) + '</div></div>';
-    return '<div class="row dayfirst' + (v || chips ? "" : " solo") + (!v && !chips && list[i + 1] && list[i + 1].days === s.days ? " hdr" : "") + '"><div class="k"><span class="dy">' + esc(s.days) + (dt ? '<small class="dt">' + (dt.getMonth() + 1) + "/" + dt.getDate() + '</small>' : '') + '</span><span class="nm">' + esc(s.k) + '</span></div>' + (v || chips || rc ? '<div class="v">' + chips + (s.home ? '<span class="chip hw">Home workout</span>' : '') + rc + vHTML(v, wk) + '</div>' : '') + '</div>'; }).join(""); };
+    return '<div class="row dayfirst' + (s.k ? "" : " nok") + (v || chips ? "" : " solo") + (!v && !chips && list[i + 1] && list[i + 1].days === s.days ? " hdr" : "") + '"><div class="k"><span class="dy">' + esc(s.days) + (dt ? '<small class="dt">' + (dt.getMonth() + 1) + "/" + dt.getDate() + '</small>' : '') + '</span><span class="nm">' + esc(s.k) + '</span></div>' + (v || chips || rc ? '<div class="v">' + chips + (s.home ? '<span class="chip hw">Home workout</span>' : '') + rc + vHTML(v, wk) + '</div>' : '') + '</div>'; }).join(""); };
   const onDay = (wk, d) => wk ? wk.rows.filter(s => String(s.days).indexOf(DOW[d.getDay()]) >= 0) : [];
   const pe = CAL.find(e => e.kind === "practice" && e.d === iso(TODAY)), nm = CAL.find(e => e.kind === "meet" && parseD(e.d) >= TODAY && !isLocked(e));
   const t0 = onDay(wkThis, TODAY).filter(s => !(/^no practice$/i.test(s.k) && !s.v)), offToday = !pe || isOff(pe);
@@ -2037,9 +2039,9 @@ function renderMe(){
     '<section class="card"><div class="who"><div class="av">' + esc(a.n.split(" ").map(x => x[0]).join("").slice(0, 2)) + '</div><div><b>' + esc(a.n) + '</b><span>Grade ' + esc(a.gr) + " · " + G[hg].name + " · " + G[hg].lead + '</span></div></div>' +
     '<div class="stat3" style="margin-top:14px"><div><b>' + prs + '</b><span>New PRs</span></div><div><b>' + (bestImp && bestImp.p > 0 ? "+" + (bestImp.p * 100).toFixed(1) + "%" : "–") + '</b><span>Improved</span></div><div><b>' + (pts ? pts[1] : 0) + '</b><span>Points last season</span></div></div></section>';
   h += '<section class="card"><h3>My marks</h3>' + (evs.length ? '<div class="scroll"><table class="wide num fit"><thead><tr><th class="rkc">Rank</th><th>Event</th><th>Last season</th><th>PR</th><th>This season</th></tr></thead><tbody>' + evs.map(e => { const sb = bestLog(a, e), im = improve(a, e); return '<tr><td class="rkc">' + rankOf(a, e) + '</td><td>' + esc(evN(e, a.s)) + '</td><td>' + esc((a.ls || {})[e] || "") + met(e, (a.ls || {})[e]) + '</td><td>' + esc(best(a, e).d) + met(e, best(a, e).d) + '</td><td>' + (sb ? esc(sb.d) + met(e, sb.d) + (im && im.p > 0 ? ' <span class="chip">PR</span>' : '') : "") + '</td></tr>'; }).join("") + '</tbody></table></div>' : '<div class="status">No marks yet.</div>') + '</section>';
-  h += '<section class="card"><h3>Submit a time or mark</h3><p class="lede">It shows on the rankings once a coach approves it.</p><form class="form" id="sub-form" autocomplete="off"><div class="two"><label>Event<select id="sub-ev">' + EVENTS.map(e => '<option value="' + e[0] + '">' + evN(e[0], a.s) + '</option>').join("") + '</select></label><label>Date<input type="date" id="sub-date" value="' + iso(TODAY) + '"></label></div><label>Mark<input type="text" id="sub-mark" placeholder="12.84, 2:28.1 or 18-6.5"></label><label>Note for your coach (optional)<input type="text" id="sub-note"></label><button class="btn" type="submit">Submit for approval</button><div class="msg ok" id="sub-msg">' + esc(subFlash) + '</div></form></section>';
+  if (window.JAG_SUBMIT) h += '<section class="card"><h3>Submit a time or mark</h3><p class="lede">It shows on the rankings once a coach approves it.</p><form class="form" id="sub-form" autocomplete="off"><div class="two"><label>Event<select id="sub-ev">' + EVENTS.map(e => '<option value="' + e[0] + '">' + evN(e[0], a.s) + '</option>').join("") + '</select></label><label>Date<input type="date" id="sub-date" value="' + iso(TODAY) + '"></label></div><label>Mark<input type="text" id="sub-mark" placeholder="12.84, 2:28.1 or 18-6.5"></label><label>Note for your coach (optional)<input type="text" id="sub-note"></label><button class="btn" type="submit">Submit for approval</button><div class="msg ok" id="sub-msg">' + esc(subFlash) + '</div></form></section>';
   const mine = S.subs.filter(s => s.a === a.id).sort((x, y) => (y.ts || 0) - (x.ts || 0));
-  if (mine.length) h += '<section class="card"><h3>Waiting on a coach</h3>' + mine.map(s => '<div class="li"><span>' + esc(evN(s.ev, a.s) || s.ev) + ' <b class="num">' + esc(s.m) + '</b></span><span class="r">' + (s.status === "dismissed" ? "Not approved" : "Pending") + '</span></div>').join("") + '</section>';
+  if (window.JAG_SUBMIT && mine.length) h += '<section class="card"><h3>Waiting on a coach</h3>' + mine.map(s => '<div class="li"><span>' + esc(evN(s.ev, a.s) || s.ev) + ' <b class="num">' + esc(s.m) + '</b></span><span class="r">' + (s.status === "dismissed" ? "Not approved" : "Pending") + '</span></div>').join("") + '</section>';
   el.innerHTML = h;
 }
 
