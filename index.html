@@ -42,7 +42,7 @@ window.JAG_BUILD = "2026-12-16.2";
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="app/jaguars-chat.css?v=10">
+<link rel="stylesheet" href="app/jaguars-chat.css?v=11">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -754,15 +754,28 @@ body.jag-guest{padding-bottom:0}
 body.jag-guest #hub{display:block!important}
 body.jag-guest #hub .view:not(#v-guest),body.jag-guest #nav,body.jag-guest #v-roll{display:none!important}
 body.jag-guest #hub #v-guest[hidden]{display:flex!important}
-/* screen sizes: phones keep one column; tablets and computers get two (Home and guest page), computers get a side bar */
+/* screen sizes: phones keep one column; tablets and computers get wider pages and two columns, computers get a side bar */
 #hub .tdl,#hub .tdr,#hub #v-guest .gcols,#hub #v-guest .gcol{display:contents}
 #hub #v-guest .gstaff{order:1}
 @media (min-width:760px){
-  #hub .wrap:has(> #v-today:not([hidden])),body.jag-guest #hub .wrap{max-width:960px}
+  #hub .wrap{max-width:960px}
+  body:not(.jag-guest) #hub .wrap:has(> :is(#v-chat,#v-postplan,#v-guestset):not([hidden])){max-width:760px}
   #hub #td-seg a{flex:1 1 0}
   #hub #td-body,#hub #v-guest .gcols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:14px;align-items:start}
   #hub .tdl,#hub .tdr,#hub #v-guest .gcol{display:flex;flex-direction:column;gap:14px;min-width:0}
   #hub #v-guest .gstaff{order:0}
+  #hub #v-sched{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:repeat(5,auto) 1fr;gap:14px 18px;align-items:start}
+  #hub #v-sched > *{grid-column:1;min-width:0}
+  #hub #v-sched > #sc-months,#hub #v-sched > #meets-list{grid-column:2;grid-row:1 / -1}
+  #hub :is(#co-body,#me-body,#ev-body,#tm-body,#dash-body,#ap-body,#hist-body,#rel-body,#hx-body,#res-one){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;align-items:start}
+  #hub :is(#co-body,#me-body,#ev-body,#tm-body,#dash-body,#ap-body,#hist-body,#rel-body,#hx-body,#res-one) > *{min-width:0}
+  #hub :is(#co-body,#me-body,#ev-body,#tm-body,#dash-body,#ap-body,#hist-body,#rel-body,#hx-body,#res-one) > .gfull{grid-column:1 / -1}
+  #hub #co-body .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #hub #co-body .tiles .tile:last-child{grid-column:auto}
+  #hub #rk-body :is(.card,div:not(.card)):has(> .rank){columns:2;column-gap:28px}
+  #hub #rk-body .card:has(> .rank) > :not(.rank){column-span:all}
+  #hub #rk-body .rank,#hub #ath-list .li{break-inside:avoid}
+  #hub #ath-list{columns:2;column-gap:28px}
 }
 @media (min-width:1100px){
   body{padding-bottom:0;padding-left:210px}
@@ -770,11 +783,12 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
   #nav{top:0;right:auto;width:210px;flex-direction:column;gap:4px;border-top:0;border-right:1px solid rgba(255,255,255,.14);padding:24px 12px}
   #nav a{flex:0 0 auto;flex-direction:row;gap:14px;padding:12px 14px;font-size:17px}
   #nav .badge{position:static;margin-left:auto}
-  #hub .wrap:has(> #v-today:not([hidden])),body.jag-guest #hub .wrap{max-width:1180px}
-  #hub #td-body,#hub #v-guest .gcols{grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:18px}
+  #hub .wrap{max-width:1180px}
+  #hub #td-body,#hub #v-guest .gcols,#hub #v-sched{grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:14px 18px}
+  #hub #co-body .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 @media (min-width:1600px){
-  #hub .wrap:has(> #v-today:not([hidden])),body.jag-guest #hub .wrap{max-width:1320px}
+  #hub .wrap{max-width:1320px}
 }
 #hub #v-guest{flex-direction:column;gap:14px}
 #hub #v-guest .gbar{display:flex;justify-content:flex-end}
@@ -2283,6 +2297,11 @@ document.addEventListener("submit", async e => {
 });
 
 document.addEventListener("toggle", e => { const d = e.target; if (d && d.matches && d.matches('details[name="hist"]') && d.open) $$('details[name="hist"][open]').forEach(x => { if (x !== d) x.open = false; }); }, true);
+
+/* ---------------- tablets and computers: cards pair up two to a row; anything else, and a card left over, takes the whole row ---------------- */
+function gridFit(p){ let run = []; const flush = () => { if (run.length % 2) run[run.length - 1].classList.add("gfull"); run = []; };
+  [...p.children].forEach(c => { if (c.hidden) return; c.classList.remove("gfull"); if (c.matches(".card") && !c.querySelector("table.wide, .scroll, .sheet, .tiles")) run.push(c); else { flush(); c.classList.add("gfull"); } }); flush(); }
+["co-body", "me-body", "ev-body", "tm-body", "dash-body", "ap-body", "hist-body", "rel-body", "hx-body", "res-one"].forEach(id => { const p = document.getElementById(id); if (!p) return; gridFit(p); new MutationObserver(() => gridFit(p)).observe(p, {childList: true}); });
 
 /* ---------------- guest view (no account; data from guest_view only) ---------------- */
 const GLINKS = [["Instagram", "https://www.instagram.com/jvhs_trackandfield/"], ["Linktree", "https://linktr.ee/coachgarcia.kevin"]];
