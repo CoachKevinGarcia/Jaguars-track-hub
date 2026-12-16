@@ -107,8 +107,19 @@ jobs:
           r=$(fn "{\"action\":\"deny\",\"request_id\":\"$RID\"}" "$C_TOK"); [ "$(echo "$r" | jq -r .ok)" = true ] && ok "deny" || bad "deny: $r"
           [ -z "$(login "$R.c" "$PW" | jq -r '.access_token // empty')" ] && ok "denied login is gone" || bad "denied login still works"
 
+          # ---- 6b. forgot password: ask a coach by username or student ID
+          ra() { adm GET "rest/v1/profile_private?select=reset_asked&profile_id=eq.$1" | jq -r '.[0].reset_asked'; }
+          r=$(fn "{\"action\":\"forgot\",\"who\":\"$R.a\"}"); [ "$(echo "$r" | jq -r .ok)" = true ] && [ "$(ra $A_PID)" != null ] && ok "forgot by username" || bad "forgot by username: $r $(ra $A_PID)"
+          r=$(fn "{\"action\":\"forgot\",\"who\":\"zzid-$R-b\"}"); [ "$(echo "$r" | jq -r .ok)" = true ] && [ "$(ra $B_PID)" != null ] && ok "forgot by student ID" || bad "forgot by student ID: $r $(ra $B_PID)"
+          r=$(fn "{\"action\":\"forgot\",\"who\":\"nobody-$R\"}"); [ "$(echo "$r" | jq -r .ok)" = true ] && ok "unknown name gets the same answer" || bad "forgot unknown: $r"
+          [ "$(rest "profile_private?select=profile_id&reset_asked=not.is.null&profile_id=eq.$A_PID" "$C_TOK" | jq length)" = 1 ] && ok "coach sees the request" || bad "coach can't see request"
+          [ "$(rest "profile_private?select=profile_id&profile_id=eq.$A_PID" "$A_TOK" | jq 'if type=="array" then length else 0 end')" = 0 ] && ok "athlete can't read requests" || bad "athlete reads requests"
+          r=$(fn "{\"action\":\"reset_dismiss\",\"profile_id\":\"$B_PID\"}" "$A_TOK"); echo "$r" | grep -q "Coaches only" && ok "athlete can't dismiss" || bad "athlete dismiss: $r"
+          r=$(fn "{\"action\":\"reset_dismiss\",\"profile_id\":\"$B_PID\"}" "$C_TOK"); [ "$(ra $B_PID)" = null ] && ok "coach dismiss clears it" || bad "dismiss: $r"
+
           # ---- 7. coach reset -> must pick a new password
           r=$(fn "{\"action\":\"reset\",\"profile_id\":\"$A_PID\",\"password\":\"$PW2\"}" "$C_TOK"); [ "$(echo "$r" | jq -r .ok)" = true ] && ok "coach reset" || bad "reset: $r"
+          [ "$(ra $A_PID)" = null ] && ok "reset clears the request" || bad "reset left the request"
           t=$(login "$R.a" "$PW2"); A_TOK=$(echo "$t" | jq -r '.access_token // empty')
           [ "$(echo "$t" | jq -r '.user.app_metadata.must_change_password')" = true ] && ok "temporary password asks for a new one" || bad "must change: $(echo "$t" | jq -c '.user.app_metadata // .error_description')"
           curl -s -X PUT "$URL/auth/v1/user" -H "apikey: $ANON" -H "Authorization: Bearer $A_TOK" -H "Content-Type: application/json" -d "{\"password\":\"$PW\"}" >/dev/null
