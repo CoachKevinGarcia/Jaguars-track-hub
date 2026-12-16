@@ -516,7 +516,7 @@
     const J = await LIB;
     const [reqs, { data: ps }, { data: pp }] = await Promise.all([
       J.signupRequests().catch(() => []),
-      J.sb.from("profiles").select("id, first_name, last_name, grade").eq("role", "athlete").is("user_id", null),
+      J.sb.from("profiles").select("id, first_name, last_name, grade, user_id").eq("role", "athlete"),
       J.sb.from("profile_private").select("profile_id, student_id")
     ]);
     const old = el.querySelector("#jag-pending"); if (old) old.remove();
@@ -529,10 +529,14 @@
     const sec = document.createElement("section"); sec.className = "card"; sec.id = "jag-pending";
     sec.innerHTML = "<h3>Pending accounts</h3>" + reqs.map(r => {
       const id = String(r.student_id || "").trim().toLowerCase(), n = nm(r.first_name, r.last_name);
-      const match = roster.find(a => id && sid[a.id] === id) || roster.find(a => !sid[a.id] && nm(a.first_name, a.last_name) === n);
-      const opts = '<option value="">New athlete</option>' + roster.map(a => '<option value="' + a.id + '"' + (match && match.id === a.id ? " selected" : "") + ">" +
-        escH(((a.first_name || "") + " " + (a.last_name || "")).trim()) + (a.grade ? " (" + a.grade + ")" : "") + (sid[a.id] && sid[a.id] === id ? " ID match" : "") + "</option>").join("");
-      return '<div class="jag-req" data-req="' + r.id + '" style="padding:10px 0;border-top:1px solid rgba(127,127,127,.25)">' +
+      // already on the team: same student ID, or the same name (an athlete with a login can't be linked, only shown)
+      const same = roster.filter(a => (id && sid[a.id] === id) || nm(a.first_name, a.last_name) === n);
+      const free = same.filter(a => !a.user_id);
+      const match = free.find(a => id && sid[a.id] === id) || free.find(a => !sid[a.id]) || free[0];
+      const opts = '<option value="">New athlete</option>' + roster.filter(a => !a.user_id || same.includes(a)).map(a => '<option value="' + a.id + '"' +
+        (a.user_id ? " disabled" : match && match.id === a.id ? " selected" : "") + ">" +
+        escH(((a.first_name || "") + " " + (a.last_name || "")).trim()) + (a.grade ? " (" + a.grade + ")" : "") + (sid[a.id] && sid[a.id] === id ? " ID match" : "") + (a.user_id ? ", has a login" : "") + "</option>").join("");
+      return '<div class="jag-req" data-req="' + r.id + '" data-dup="' + (same.length ? (same.some(a => a.user_id) ? "login" : "team") : "") + '" data-name="' + escH(same.length ? ((same[0].first_name || "") + " " + (same[0].last_name || "")).trim() : "") + '" style="padding:10px 0;border-top:1px solid rgba(127,127,127,.25)">' +
         "<div><b>" + escH(r.first_name + " " + r.last_name) + "</b></div>" +
         '<div style="font-size:13px;opacity:.75">' + escH([r.username, r.grade ? "Grade " + r.grade : "", gl[r.gender] || "", r.student_id ? "ID " + r.student_id : "", r.email].filter(Boolean).join(" · ")) + "</div>" +
         '<select aria-label="Roster match" style="width:100%;margin:8px 0;font:inherit;padding:6px">' + opts + "</select>" +
@@ -548,7 +552,10 @@
           if (!confirm("Deny this account?")) return;
           b.disabled = true; await J.denySignup(b.dataset.jagdeny);
         } else {
-          b.disabled = true; await J.approveSignup(b.dataset.jagapprove, row.querySelector("select").value || null);
+          const pick = row.querySelector("select").value || null;
+          if (!pick && row.dataset.dup && !confirm(row.dataset.name + (row.dataset.dup === "login" ? " is already on the team and has a login." : " is already on the team.") + " Add them again as a new athlete?")) return;
+          b.disabled = true; await J.approveSignup(b.dataset.jagapprove, pick);
+          return JAG.fillPending(el);   // read the roster again, so a second request from the same athlete sees this one
         }
         row.remove();
         if (!sec.querySelector(".jag-req")) sec.remove();
