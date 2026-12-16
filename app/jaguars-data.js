@@ -163,6 +163,18 @@ export async function resetPassword(id, tempPassword) {
   if (res.error) throw new Error(await errorText(res));
 }
 
+/** Anyone: ask a coach for a new password, by username or student ID */
+export async function forgotPassword(who) {
+  const res = await sb.functions.invoke("accounts", { body: { action: "forgot", who } });
+  if (res.error) throw new Error(await errorText(res));
+}
+
+/** Coach: clear a forgot-password request without resetting */
+export async function dismissReset(id) {
+  const res = await sb.functions.invoke("accounts", { body: { action: "reset_dismiss", profile_id: id } });
+  if (res.error) throw new Error(await errorText(res));
+}
+
 /** Coach: drop someone (removes login, keeps their marks and history) */
 export async function removeLogin(id) {
   const res = await sb.functions.invoke("accounts", { body: { action: "remove", profile_id: id } });

@@ -45,10 +45,12 @@
       msg.textContent = t;
     };
     const draw = (mode, err, ok) => {
-      const setup = mode === "setup", create = mode === "create", newpass = mode === "newpass";
-      const sub = setup ? "First-time setup" : create ? "Create account" : newpass ? "Pick a new password" : "Sign in";
+      const setup = mode === "setup", create = mode === "create", newpass = mode === "newpass", forgot = mode === "forgot";
+      const sub = setup ? "First-time setup" : create ? "Create account" : newpass ? "Pick a new password" : forgot ? "Forgot password" : "Sign in";
       let fields;
-      if (create) {
+      if (forgot) {
+        fields = inp("jl-who", "Username or student ID", 'autocomplete="username" autocapitalize="none" required');
+      } else if (create) {
         fields = '<div class="two"><div>' + inp("jl-first", "First name", 'autocomplete="given-name" autocapitalize="words" required') +
           '</div><div>' + inp("jl-last", "Last name", 'autocomplete="family-name" autocapitalize="words" required') + '</div></div>' +
           inp("jl-user", "Username", 'name="username" autocomplete="username" autocapitalize="none" required') +
@@ -65,21 +67,27 @@
           inp("jl-pass", setup ? "Make a password" : "Password", 'type="password" autocomplete="' + (setup ? "new-password" : "current-password") + '" required') +
           (setup ? pass2 : '');
       }
-      const links = newpass ? '' : create || setup
+      const links = newpass ? '' : create || setup || forgot
         ? '<button class="link" type="button" data-mode="signin">Back to sign in</button>'
-        : '<button class="link" type="button" data-mode="create">Create account</button><br><button class="link" type="button" data-mode="setup">First time? Set up your account</button><br><button class="link" type="button" data-guest="1">Visit as guest</button>';
+        : '<button class="link" type="button" data-mode="forgot">Forgot password?</button><br><button class="link" type="button" data-mode="create">Create account</button><br><button class="link" type="button" data-mode="setup">First time? Set up your account</button><br><button class="link" type="button" data-guest="1">Visit as guest</button>';
       box.innerHTML = '<form class="box" autocomplete="on" novalidate>' +
         '<div class="logo" role="img" aria-label="Jaguars"></div><h1>Jaguars Track &amp; Field</h1><p class="sub">' + sub + '</p>' +
         fields +
         (ok ? '<div class="ok" role="status">' + ok + '</div>' : '') +
         '<div class="err" role="alert">' + (err || "") + '</div>' +
-        '<button class="go" type="submit">' + (setup ? "Set up and sign in" : create ? "Create account" : newpass ? "Save and sign in" : "Sign in") + '</button>' +
+        '<button class="go" type="submit">' + (setup ? "Set up and sign in" : create ? "Create account" : newpass ? "Save and sign in" : forgot ? "Ask a coach" : "Sign in") + '</button>' +
         links + '</form>';
       const f = box.querySelector("form"), msg = box.querySelector(".err"), go = box.querySelector(".go");
       const val = id => { const i = f.querySelector("#" + id); return i ? i.value.trim() : ""; };
       box.querySelectorAll(".link").forEach(b => { b.onclick = () => b.dataset.guest ? openGuest(msg) : draw(b.dataset.mode, ""); });
       f.onsubmit = async e => {
         e.preventDefault(); msg.textContent = "";
+        if (forgot) {
+          const who = val("jl-who"); if (!who) { msg.textContent = "Enter your username or student ID."; return; }
+          go.disabled = true;
+          try { const J = await LIB; await J.forgotPassword(who); draw("signin", "", "Sent. A coach will give you a temporary password."); } catch (x) { fail(msg, go, x); }
+          return;
+        }
         const p = f.querySelector("#jl-pass").value;
         go.disabled = true;
         try {
@@ -512,6 +520,7 @@
       J.sb.from("profile_private").select("profile_id, student_id")
     ]);
     const old = el.querySelector("#jag-pending"); if (old) old.remove();
+    await fillResets(J, el);
     if (!reqs.length || !document.body.contains(el)) return;
     const sid = {}; (pp || []).forEach(r => { if (r.student_id) sid[r.profile_id] = String(r.student_id).trim().toLowerCase(); });
     const nm = (a, b) => ((a || "") + " " + (b || "")).trim().toLowerCase().replace(/\s+/g, " ");
@@ -546,6 +555,35 @@
       } catch (x) { b.disabled = false; alert(x.message); }
     };
   };
+
+  /* ===================== any coach: forgot-password requests (on the Coach page) ===================== */
+  async function fillResets(J, el) {
+    const old = el.querySelector("#jag-resets"); if (old) old.remove();
+    const { data: rq } = await J.sb.from("profile_private").select("profile_id, reset_asked").not("reset_asked", "is", null).order("reset_asked", { ascending: false });
+    if (!rq || !rq.length || !document.body.contains(el)) return;
+    const { data: ps } = await J.sb.from("profiles").select("id, first_name, last_name, username, grade").in("id", rq.map(r => r.profile_id));
+    const byId = {}; (ps || []).forEach(p => { byId[p.id] = p; });
+    const rows = rq.filter(r => byId[r.profile_id]); if (!rows.length) return;
+    const sec = document.createElement("section"); sec.className = "card"; sec.id = "jag-resets";
+    sec.innerHTML = "<h3>Forgot password</h3>" + rows.map(r => { const p = byId[r.profile_id], t = new Date(r.reset_asked);
+      return '<div class="jag-rs" style="padding:10px 0;border-top:1px solid rgba(127,127,127,.25)"><div><b>' + escH(((p.first_name || "") + " " + (p.last_name || "")).trim()) + '</b></div>' +
+        '<div style="font-size:13px;opacity:.75">' + escH([p.username, p.grade ? "Grade " + p.grade : "", t.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" })].filter(Boolean).join(" · ")) + '</div>' +
+        '<div style="margin-top:8px"><button class="btn small" type="button" data-rsreset="' + p.id + '">Reset password</button> <button class="btn ghost small" type="button" data-rsdismiss="' + p.id + '">Dismiss</button></div></div>'; }).join("");
+    el.prepend(sec);
+    sec.onclick = async e => {
+      const b = e.target.closest("[data-rsreset],[data-rsdismiss]"); if (!b) return;
+      const row = b.closest(".jag-rs");
+      try {
+        if (b.dataset.rsreset) {
+          const p = prompt("Temporary password for them (at least 8 characters). They'll pick a new one when they sign in.");
+          if (p == null) return;
+          if (p.length < 8) { alert("Password needs at least 8 characters."); return; }
+          b.disabled = true; await J.resetPassword(b.dataset.rsreset, p); alert("Done. Give them the temporary password.");
+        } else { b.disabled = true; await J.dismissReset(b.dataset.rsdismiss); }
+        row.remove(); if (!sec.querySelector(".jag-rs")) sec.remove();
+      } catch (x) { b.disabled = false; alert(x.message); }
+    };
+  }
 
   /* ===================== coach: preview the guest page ===================== */
   JAG.viewGuest = async () => {

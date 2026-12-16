@@ -6,6 +6,8 @@
 //   deny     - any coach turns a request down (its login is deleted)
 //   reset    - any coach sets a temporary password; they pick a new one at next sign-in
 //   password_changed - the signed-in person picked their new password after a reset
+//   forgot   - anyone: "forgot my password" by username or student ID; coaches see the request
+//   reset_dismiss - any coach clears a forgot-password request without resetting
 //   remove   - any coach turns off an athlete's login (dropped athlete); roster history stays.
 //              Removing a coach, or resetting the head coach's password, is head coach only.
 //
@@ -203,6 +205,29 @@ async function handle(req: Request): Promise<Response> {
     return reply(200, { ok: true });
   }
 
+  // ---- forgot: ask a coach for a new password (anyone, no sign-in) ----
+  // Always answers ok, so it never tells anyone whether an account exists.
+  if (body.action === "forgot") {
+    const who = String(body.who ?? "").trim().slice(0, 60);
+    if (!who) return reply(400, { error: "Enter your username or student ID." });
+    const { data: people } = await admin
+      .from("profiles")
+      .select("id, username, user_id, active, profile_private(student_id, reset_asked)")
+      .eq("active", true)
+      .not("user_id", "is", null);
+    const low = who.toLowerCase();
+    const priv = (p: any) => (Array.isArray(p.profile_private) ? p.profile_private[0] : p.profile_private) || {};
+    const hits = (people || []).filter((p: any) => slug(p.username) === slug(who) || String(priv(p).student_id ?? "").trim().toLowerCase() === low);
+    if (hits.length === 1) {
+      const p: any = hits[0];
+      const last = priv(p).reset_asked ? Date.parse(priv(p).reset_asked) : 0;
+      if (!last || Date.now() - last > 60_000) {
+        await admin.from("profile_private").upsert({ profile_id: p.id, reset_asked: new Date().toISOString() }, { onConflict: "profile_id" });
+      }
+    }
+    return reply(200, { ok: true });
+  }
+
   // ---- password_changed: clears "pick a new password" after a reset ----
   if (body.action === "password_changed") {
     const user = await caller(req);
@@ -273,6 +298,12 @@ async function handle(req: Request): Promise<Response> {
     if (!person.user_id) return reply(400, { error: "They haven't set up yet. Give them their setup code." });
     const { error } = await admin.auth.admin.updateUserById(person.user_id, { password, app_metadata: { must_change_password: true } });
     if (error) return reply(400, { error: error.message });
+    await admin.from("profile_private").update({ reset_asked: null }).eq("profile_id", person.id);
+    return reply(200, { ok: true });
+  }
+
+  if (body.action === "reset_dismiss") {
+    await admin.from("profile_private").update({ reset_asked: null }).eq("profile_id", person.id);
     return reply(200, { ok: true });
   }
 
