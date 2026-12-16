@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-16.4";
+window.JAG_BUILD = "2026-12-16.5";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1648,9 +1648,9 @@ function renderEvent(){
     const rest = all.filter(o => !used.has(o)), g5 = rest.filter(o => o.m), g6 = rest.filter(o => !o.m);
     h += sec("Said " + W.going.toLowerCase() + ", marked absent", g1, "flagcard") + sec("Said " + W.late.toLowerCase() + ", marked absent", g2, "flagcard") + sec("No answer, came anyway", g3) + sec("Said " + W.out.toLowerCase() + ", came anyway", g4) + sec("Matched", g5, "", true) + sec("No roll mark", g6, "", true);
   } else
-  (ev.kind === "meet" ? [["going", W.going], ["late", W.late], ["out", W.out], ["none", "No answer"]] : [["none", "No answer"], ["out", W.out], ["late", W.late], ["going", W.going]]).filter(x => !(x[0] === "late" && noLate(ev))).forEach(([k, lab]) => {
+  [["going", W.going], ["late", W.late], ["out", W.out], ["none", "No answer"]].filter(x => !(x[0] === "late" && noLate(ev))).forEach(([k, lab]) => {
     const fk = ev.id + ":" + k, op = fk in evFold ? evFold[fk] : (k === "going" || k === "late");
-    h += (ev.kind === "meet" ? '<details class="card fold evfold" data-evk="' + fk + '"' + (op ? " open" : "") + '><summary>' + lab + " · " + c[k].length + '</summary>' : '<section class="card"><h3>' + lab + " · " + c[k].length + '</h3>') + (c[k].map(x => '<div class="li"><span>' + esc(x.n) + ((!viewAs || (a && a.id === x.id)) && r[x.id] && r[x.id].why ? '<small>' + esc(r[x.id].why) + '</small>' : '') + '</span><span class="r">' + (!viewAs && k !== "none" ? (clrAsk === x.id ? '<button class="btn ok small" type="button" data-clrgo="' + esc(x.id) + '">Confirm</button> <button class="btn ghost small" type="button" data-clrno="1">Back</button>' : '<button class="btn ghost small" type="button" data-clr="' + esc(x.id) + '">Clear answer</button>') : G[homeGroup(x)].name) + '</span></div>').join("") || '<div class="status">Nobody.</div>') + (ev.kind === "meet" ? '</details>' : '</section>'); });
+    h += '<details class="card fold evfold" data-evk="' + fk + '"' + (op ? " open" : "") + '><summary>' + lab + " · " + c[k].length + '</summary>' + (c[k].map(x => '<div class="li"><span>' + esc(x.n) + ((!viewAs || (a && a.id === x.id)) && r[x.id] && r[x.id].why ? '<small>' + esc(r[x.id].why) + '</small>' : '') + '</span><span class="r">' + (!viewAs && k !== "none" ? (clrAsk === x.id ? '<button class="btn ok small" type="button" data-clrgo="' + esc(x.id) + '">Confirm</button> <button class="btn ghost small" type="button" data-clrno="1">Back</button>' : '<button class="btn ghost small" type="button" data-clr="' + esc(x.id) + '">Clear answer</button>') : G[homeGroup(x)].name) + '</span></div>').join("") || '<div class="status">Nobody.</div>') + '</details>'; });
   if (!viewAs && Object.keys(r).length) h += '<section class="card">' + (clrAsk === "*" ? '<div class="rs-q" style="margin-top:0">Clear all answers?</div><div class="rs3 rs2"><button class="btn ok" type="button" data-clrgo="*">Confirm</button><button class="btn ghost" type="button" data-clrno="1">Back</button></div>' : '<button class="btn ghost" type="button" data-clr="*" style="width:100%">Clear all answers</button>') + '</section>';
   el.innerHTML = h;
 }
