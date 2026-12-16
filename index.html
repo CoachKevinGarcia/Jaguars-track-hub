@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-16.8";
+window.JAG_BUILD = "2026-12-16.9";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1753,7 +1753,7 @@ const recFld = E => /Jump|Vault|Shot|Discus/.test(E.t);
 const recRows = E => { const allR = E.a || E.rows; return recFld(E) || recTm === "F" ? E.rows : recTm === "H" ? allR.filter(r => /[ch]$/.test(r.m)) : allR; };
 const recTmSeg = E => recQ.trim() || !recFld(E) ? '<nav class="seg" style="margin-top:10px">' + [["A", "All"], ["F", "FAT only"], ["H", "HT only"]].map(x => '<a href="#" data-rtm="' + x[0] + '"' + (recTm === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>').join("") + '</nav>' : "";
 const recSx = E => ((S.recs.girls && S.recs.girls.events) || []).includes(E) ? "W" : "M";
-const sxOk = x => rkSex === "A" || x.s === rkSex || !!x.co;
+const sxOk = x => rkSex === "A" || x.s === rkSex;
 let recAll = null;
 function recSet(){ if (rkSex !== "A") return S.recs[rkSex === "W" ? "girls" : "boys"]; const G = S.recs.girls, B = S.recs.boys; if (!G && !B) return null;
   if (recAll && recAll.g === G && recAll.b === B) return recAll.R;
