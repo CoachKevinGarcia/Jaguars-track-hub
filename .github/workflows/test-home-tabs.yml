@@ -1,0 +1,76 @@
+name: Check Home group tabs stay pinned
+
+# Opens the app's own page in Chrome at phone, tablet and computer widths with
+# made-up Home content (no sign-in, nothing sent anywhere), scrolls, and checks
+# that the group tabs stay at the top without covering the logo before scrolling.
+on:
+  push:
+    branches: [track-hub-app]
+    paths: [".github/workflows/test-home-tabs.yml"]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/t shots && cd /tmp/t && npm init -y >/dev/null && npm i playwright-core@1.49.1 >/dev/null
+          (cd "$GITHUB_WORKSPACE" && python3 -m http.server 8080 >/dev/null 2>&1 &)
+          sleep 2
+          cat > /tmp/t/check.js <<'JS'
+          const { chromium } = require('playwright-core');
+          (async () => {
+            const b = await chromium.launch({ channel: 'chrome' });
+            let fail = 0;
+            for (const [name, w, h] of [['phone', 390, 844], ['tablet', 820, 1180], ['computer', 1440, 900]]) {
+              const p = await b.newPage({ viewport: { width: w, height: h } });
+              await p.route(/supabase\.co|sw\.js|version\.json/, r => r.abort());
+              await p.goto('http://localhost:8080/index.html');
+              await p.waitForTimeout(2000);
+              await p.evaluate(() => {
+                document.querySelectorAll('#jag-login').forEach(e => e.remove());
+                document.body.classList.remove('jag-guest');
+                const hub = document.getElementById('hub'); hub.hidden = false; hub.style.display = '';
+                const roll = document.getElementById('v-roll'); if (roll) roll.hidden = true;
+                document.querySelectorAll('#hub .view').forEach(v => v.hidden = v.id !== 'v-today');
+                const names = ['Sprints', 'Distance', 'Jumps', 'Hurdles', 'Relays', 'Throws'];
+                document.getElementById('td-seg').innerHTML = names.map((n, i) => '<a href="#"' + (i === 1 ? ' aria-current="page"' : '') + '>' + n + '</a>').join('');
+                let c = '';
+                for (let i = 1; i <= 24; i++) c += '<section class="card"><h3>Card ' + i + '</h3><p>Sample line ' + i + ' for the pinned tab check.</p></section>';
+                document.getElementById('td-body').innerHTML = '<div class="tdl">' + c + '</div><div class="tdr">' + c + '</div>';
+                window.scrollTo(0, 0);
+              });
+              await p.waitForTimeout(300);
+              const before = await p.evaluate(() => {
+                const s = document.getElementById('td-seg').getBoundingClientRect(), l = document.getElementById('toplogo').getBoundingClientRect();
+                const hit = document.elementFromPoint(l.left + l.width / 2, l.top + l.height / 2);
+                return { segTop: Math.round(s.top), segH: Math.round(s.height), logoVisible: !!hit && hit.id === 'toplogo' };
+              });
+              await p.screenshot({ path: process.env.GITHUB_WORKSPACE + '/shots/' + name + '-top.png' });
+              await p.evaluate(() => window.scrollTo(0, 1500));
+              await p.waitForTimeout(300);
+              const after = await p.evaluate(() => {
+                const s = document.getElementById('td-seg').getBoundingClientRect();
+                const hit = document.elementFromPoint(s.left + s.width / 2, s.top + s.height / 2);
+                const nav = document.getElementById('nav').getBoundingClientRect();
+                const under = document.elementFromPoint(s.left + s.width / 2, s.bottom + 20);
+                return { scrollY: Math.round(window.scrollY), segTop: Math.round(s.top), segLeft: Math.round(s.left), segRight: Math.round(s.right), onTop: !!hit && !!hit.closest('#td-seg'), navRight: Math.round(nav.right), contentUnder: under ? (under.closest('.card') ? 'card' : under.tagName) : null };
+              });
+              await p.screenshot({ path: process.env.GITHUB_WORKSPACE + '/shots/' + name + '-scrolled.png' });
+              const ok = before.logoVisible && after.scrollY > 0 && after.segTop >= 0 && after.segTop <= 12 && after.onTop;
+              if (!ok) fail = 1;
+              console.log((ok ? 'PASS ' : 'FAIL ') + name + ' ' + w + 'x' + h + ' before=' + JSON.stringify(before) + ' after=' + JSON.stringify(after));
+            }
+            await b.close();
+            process.exit(fail);
+          })();
+          JS
+          node /tmp/t/check.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: home-tabs-shots
+          path: shots/

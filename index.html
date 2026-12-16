@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-16.5";
+window.JAG_BUILD = "2026-12-16.6";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -282,6 +282,7 @@ window.JAG_BUILD = "2026-12-16.5";
 #hub .chip.rt{text-decoration:none;display:inline-block;margin:0;background:var(--navy);border-color:var(--navy);color:#fff;font-size:13px;padding:3px 9px}
 #hub #td-seg a.mine{box-shadow:inset 0 0 0 2px var(--prac)}
 #hub #td-seg a{flex:1 0 30%}
+#hub #td-seg{position:sticky;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:30;box-shadow:0 0 0 8px var(--bg)}
 #hub .rs-head .hl2{display:inline-block}
 #hub .row.dayfirst .k .dy small.dt{display:inline;font-size:.62em;font-weight:600;color:var(--muted);margin:0 0 0 7px}
 #hub .row.dayfirst .k .dy{white-space:nowrap}
