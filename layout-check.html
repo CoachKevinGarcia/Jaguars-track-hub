@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Layout check</title>
+<style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%;display:block}</style>
+<iframe id="f" src="./?lc=2"></iframe>
+<script>const f=document.getElementById("f");f.src="./?lc=2"+location.hash;setInterval(()=>{try{const l=f.contentDocument.getElementById("jag-login");if(l)l.remove();}catch(e){}},300);</script>
