@@ -4,7 +4,7 @@
 -- the older unused login. All or nothing: any surprise stops the whole run and changes nothing.
 do $$
 declare
-  dry boolean := true;
+  dry boolean := false;
   pairs uuid[][] := array[
     array['969d1d29-9372-4903-8a32-29c064cb5a6b'::uuid, '5e0d17d4-cde7-4b59-b7ca-88471b7b699e'::uuid],
     array['a65cca3d-5d15-4d8e-9c85-a3a1aebdbeaa'::uuid, 'b45cb015-9826-4b8c-8809-c0bc886d74d5'::uuid],
