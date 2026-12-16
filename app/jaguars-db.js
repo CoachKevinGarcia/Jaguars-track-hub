@@ -613,6 +613,15 @@
     if (error) throw error;
   };
 
+  /* ===================== coaches by name (Testing lists) ===================== */
+  JAG.coachNames = async () => {
+    if (!JAG.me) return [];
+    const J = await LIB;
+    const { data, error } = await J.sb.from("profiles").select("id, username, groups").eq("role", "coach").eq("active", true);
+    if (error) throw error;
+    return (data || []).map(p => ({ id: p.id, n: p.username, groups: p.groups || [] }));
+  };
+
   /* ===================== coaches: emergency contacts and birthdays ===================== */
   JAG.coachCare = async () => {
     if (!JAG.me || JAG.me.athlete) return null;
