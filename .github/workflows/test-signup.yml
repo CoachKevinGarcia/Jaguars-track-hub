@@ -2,11 +2,17 @@ name: Test create-account and approval
 
 # Runs the whole "Create account -> coach approves -> sign in -> reset" path
 # against the live project with made-up test accounts, then deletes them.
+# Sign-in is by first and last name; the older username path is still tested too.
 on:
   push:
     branches: [track-hub-app]
     paths: [".github/workflows/test-signup.yml"]
   workflow_dispatch:
+    inputs:
+      soft:
+        description: "List what failed but don't mark the run as failed"
+        type: boolean
+        default: false
 
 jobs:
   test:
@@ -14,6 +20,7 @@ jobs:
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       PROJECT_REF: qgfiswvzgtnqpzxcryic
+      SOFT: ${{ inputs.soft }}
     steps:
       - name: Test
         run: |
@@ -36,15 +43,23 @@ jobs:
           sql() { jq -n --arg q "$1" '{query:$q}' | curl -s -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data @-; }
           # test accounts shouldn't buzz the coaches' phones
           sql "alter table public.signup_requests disable trigger push_new_signup" >/dev/null
+          signin() { fn "$(jq -nc --arg n "$1" --arg p "$2" '{action:"signin",name:$n,password:$p}')"; }
+          who() { curl -s "$URL/auth/v1/user" -H "apikey: $ANON" -H "Authorization: Bearer $1" | jq -r '.id // empty'; }
+          tok() { echo "$1" | jq -r '.access_token // empty'; }
+          # create account the way the app does now: no username, no email
+          nsignup() { fn "$(jq -nc --arg f "$1" --arg l "$2" --arg s "$3" --arg p "${4:-$PW}" '{action:"signup",first:$f,last:$l,password:$p,grade:10,student_id:$s,gender:"F"}')"; }
+          req_of() { adm GET "rest/v1/signup_requests?select=id,user_id,username,email&student_id=eq.$1"; }
           signup() { fn "{\"action\":\"signup\",\"first\":\"Zz\",\"last\":\"Tester$2\",\"username\":\"$1\",\"password\":\"$PW\",\"email\":\"zz@example.com\",\"grade\":10,\"student_id\":\"$3\",\"gender\":\"M\"}"; }
           cleanup() {
             sql "alter table public.signup_requests enable trigger push_new_signup" >/dev/null
             echo "Alert trigger on: $(sql "select tgenabled from pg_trigger where tgname='push_new_signup'" | jq -r '.[0].tgenabled')"
+            adm DELETE "rest/v1/signin_tries?name_key=like.zz*" >/dev/null
+            for u in $(adm GET "rest/v1/signup_requests?select=user_id&student_id=like.ZZID-$R-*" | jq -r '.[]?.user_id // empty'); do USERS+=("$u"); done
             for r in "${USERS[@]}"; do adm DELETE "rest/v1/signup_requests?user_id=eq.$r" >/dev/null; done
             for p in "${PROFILES[@]}"; do adm DELETE "rest/v1/profiles?id=eq.$p" >/dev/null; done
             for u in "${USERS[@]}"; do adm DELETE "auth/v1/admin/users/$u" >/dev/null; done
             left=$(adm GET "rest/v1/profiles?select=id&username=ilike.zz*$GITHUB_RUN_ID*" | jq length)
-            echo "Cleanup: test profiles left = $left"
+            echo "Cleanup: test profiles left = $left, test requests left = $(adm GET "rest/v1/signup_requests?select=id&student_id=like.ZZID-$R-*" | jq length), sign-in try rows left = $(adm GET "rest/v1/signin_tries?select=name_key&name_key=like.zz*" | jq length)"
           }
           trap cleanup EXIT
           uid_of() { echo "$1" | jq -r '.user.id // empty'; }
@@ -57,6 +72,12 @@ jobs:
           # ---- 2. waiting account can sign in but sees nothing
           t=$(login "$R.a" "$PW"); A_TOK=$(echo "$t" | jq -r '.access_token // empty'); A_UID=$(uid_of "$t"); [ -n "$A_UID" ] && USERS+=("$A_UID")
           [ -n "$A_TOK" ] && ok "waiting login signs in" || bad "waiting login: $t"
+          r=$(signin "Zz TesterA" "$PW"); [ -n "$A_UID" ] && [ "$(who "$(tok "$r")")" = "$A_UID" ] && ok "sign in by first and last name (waiting account)" || bad "name sign-in: $(echo "$r" | jq -c 'del(.access_token, .refresh_token)')"
+          r=$(signin "  zz   TESTERA " "$PW"); [ "$(who "$(tok "$r")")" = "$A_UID" ] && ok "capitals and extra spaces don't matter" || bad "name sign-in, odd typing: $(echo "$r" | jq -c 'del(.access_token, .refresh_token)')"
+          r=$(signin "$R.a" "$PW"); [ "$(who "$(tok "$r")")" = "$A_UID" ] && ok "old username still works in the name box" || bad "username in name box: $(echo "$r" | jq -c 'del(.access_token, .refresh_token)')"
+          r=$(signin "Zz TesterA" "wrong-$PW"); echo "$r" | grep -q "name and password don't match" && [ -z "$(tok "$r")" ] && ok "wrong password refused" || bad "wrong password: $r"
+          r=$(signin "Zz Nobody$R" "$PW"); echo "$r" | grep -q "name and password don't match" && ok "unknown name gets the same answer" || bad "unknown name: $r"
+          r=$(signin "Zz TesterA" "$PW"); [ "$(who "$(tok "$r")")" = "$A_UID" ] && [ "$(adm GET "rest/v1/signin_tries?select=name_key&name_key=eq.zztestera" | jq length)" = 0 ] && ok "a right password clears the wrong-try count" || bad "try count not cleared"
           [ "$(rest "profiles?select=id&user_id=eq.$A_UID" "$A_TOK" | jq length)" = 0 ] && ok "waiting login has no profile" || bad "waiting login has a profile"
           s=$(curl -s -X POST "$URL/rest/v1/rpc/my_signup_status" -H "apikey: $ANON" -H "Authorization: Bearer $A_TOK" -H "Content-Type: application/json" -d '{}')
           [ "$s" = '"pending"' ] && ok "status says pending" || bad "status: $s"
@@ -83,6 +104,7 @@ jobs:
           t=$(login "$R.a" "$PW"); A_TOK=$(echo "$t" | jq -r '.access_token // empty')
           p=$(rest "profiles?select=id,active,role,grade,gender&user_id=eq.$A_UID" "$A_TOK")
           [ "$(echo "$p" | jq -r '.[0].active')" = true ] && [ "$(echo "$p" | jq -r '.[0].grade')" = 10 ] && ok "athlete signs in with a profile" || bad "after approve: $p"
+          r=$(signin "zz testera" "$PW"); [ "$(who "$(tok "$r")")" = "$A_UID" ] && ok "approved athlete signs in by name" || bad "approved name sign-in: $(echo "$r" | jq -c 'del(.access_token, .refresh_token)')"
           pv=$(adm GET "rest/v1/profile_private?select=student_id,email,setup_code&profile_id=eq.$A_PID")
           [ "$(echo "$pv" | jq -r '.[0].student_id')" = "ZZID-$R-A" ] && [ "$(echo "$pv" | jq -r '.[0].setup_code')" = null ] && [ "$(echo "$pv" | jq -r '.[0].email')" = zz@example.com ] && ok "student ID and email saved, no setup code" || bad "private row"
           s=$(curl -s -X POST "$URL/rest/v1/rpc/my_signup_status" -H "apikey: $ANON" -H "Authorization: Bearer $A_TOK" -H "Content-Type: application/json" -d '{}')
@@ -127,4 +149,65 @@ jobs:
           t=$(login "$R.a" "$PW")
           [ "$(echo "$t" | jq -r '.user.app_metadata.must_change_password')" = false ] && ok "new password works, no more prompt" || bad "after change: $(echo "$t" | jq -c '.user.app_metadata // .error_description')"
 
-          echo; [ $FAIL = 0 ] && echo "ALL PASSED" || { echo "SOME FAILED"; exit 1; }
+          # ---- 8. create account with no username and no email (how the app does it now)
+          sleep 6
+          NL="O'Namer-$R"   # apostrophe, hyphen and an accent in the first name
+          r=$(nsignup "Zzé" "$NL" "ZZID-$R-N1"); [ "$(echo "$r" | jq -r .ok)" = true ] && ok "create account with just a name" || bad "name sign-up: $r"
+          q=$(req_of "ZZID-$R-N1"); N1_UID=$(echo "$q" | jq -r '.[0].user_id // empty'); [ -n "$N1_UID" ] && USERS+=("$N1_UID")
+          [ "$(echo "$q" | jq -r '.[0].email')" = null ] && [ "$(echo "$q" | jq -r '.[0].username')" = "Zzé $NL" ] && ok "no email saved, hidden username is the name" || bad "name sign-up row: $(echo "$q" | jq -c '.[0] | {username, email}')"
+          r=$(nsignup "zzé" "o'namer-$R" "zzid-$R-n1"); echo "$r" | grep -q "You already have an account" && ok "same name and student ID: told to sign in" || bad "second account, same kid: $r"
+          r=$(signin "zze onamer $R" "$PW"); [ "$(who "$(tok "$r")")" = "$N1_UID" ] && ok "accents, apostrophes and hyphens don't matter at sign-in" || bad "plain typing: $(echo "$r" | jq -c 'del(.access_token, .refresh_token)')"
+          # one kid, two accounts, same password (second made the old way): still gets in
+          r=$(fn "$(jq -nc --arg l "$NL" --arg u "$R.n3" --arg p "$PW" --arg s "ZZID-$R-N1" '{action:"signup",first:"Zzé",last:$l,username:$u,password:$p,email:"zz@example.com",grade:10,student_id:$s,gender:"F"}')")
+          N3_UID=$(adm GET "rest/v1/signup_requests?select=user_id&username=eq.$R.n3" | jq -r '.[0].user_id // empty'); [ -n "$N3_UID" ] && USERS+=("$N3_UID")
+          r=$(signin "Zzé $NL" "$PW"); w=$(who "$(tok "$r")"); [ -n "$w" ] && { [ "$w" = "$N1_UID" ] || [ "$w" = "$N3_UID" ]; } && ok "same kid with two accounts and one password still signs in" || bad "two accounts, one kid: $(echo "$r" | jq -c 'del(.access_token, .refresh_token)')"
+          # a different kid with the same name: told apart by password
+          r=$(nsignup "Zzé" "$NL" "ZZID-$R-N2" "$PW2"); q=$(req_of "ZZID-$R-N2"); N2_UID=$(echo "$q" | jq -r '.[0].user_id // empty'); [ -n "$N2_UID" ] && USERS+=("$N2_UID")
+          [ "$(echo "$r" | jq -r .ok)" = true ] && [ "$(echo "$q" | jq -r '.[0].username')" = "Zzé $NL 2" ] && ok "same name, different student ID: second account allowed" || bad "same-name second kid: $r $(echo "$q" | jq -c '.[0].username')"
+          r=$(signin "Zzé $NL" "$PW2"); [ "$(who "$(tok "$r")")" = "$N2_UID" ] && ok "same-name athletes are told apart by password" || bad "same-name pair: $(echo "$r" | jq -c 'del(.access_token, .refresh_token)')"
+          # ...and if two different kids ever share a name AND a password, nobody is signed in by guess
+          r=$(nsignup "Zzé" "$NL" "ZZID-$R-N4"); q=$(req_of "ZZID-$R-N4"); N4_UID=$(echo "$q" | jq -r '.[0].user_id // empty'); [ -n "$N4_UID" ] && USERS+=("$N4_UID")
+          r=$(signin "Zzé $NL" "$PW"); echo "$r" | grep -q "share this name and password" && [ -z "$(tok "$r")" ] && ok "same name and same password on two kids: no guessing" || bad "shared name and password: $(echo "$r" | jq -c 'del(.access_token, .refresh_token)')"
+          for u in "$N3_UID" "$N4_UID"; do [ -n "$u" ] && { adm DELETE "rest/v1/signup_requests?user_id=eq.$u" >/dev/null; adm DELETE "auth/v1/admin/users/$u" >/dev/null; }; done
+
+          # ---- 9. approve a name sign-up onto a roster athlete who has a saved email
+          sleep 6
+          rp=$(adm POST rest/v1/profiles "{\"first_name\":\"Zz\",\"last_name\":\"RosterN$R\",\"role\":\"athlete\",\"grade\":9}"); E_PID=$(echo "$rp" | jq -r '.[0].id // empty'); [ -n "$E_PID" ] && PROFILES+=("$E_PID")
+          E_USER=$(echo "$rp" | jq -r '.[0].username // empty')
+          adm POST "rest/v1/profile_private?on_conflict=profile_id" "{\"profile_id\":\"$E_PID\",\"student_id\":\"ZZID-$R-E\",\"email\":\"keep@example.com\"}" >/dev/null
+          adm PATCH "rest/v1/profile_private?profile_id=eq.$E_PID" "{\"student_id\":\"ZZID-$R-E\",\"email\":\"keep@example.com\"}" >/dev/null
+          r=$(nsignup "Zz" "RosterN$R" "ZZID-$R-E"); q=$(req_of "ZZID-$R-E"); E_UID=$(echo "$q" | jq -r '.[0].user_id // empty'); [ -n "$E_UID" ] && USERS+=("$E_UID")
+          [ "$(echo "$r" | jq -r .ok)" = true ] && ok "roster athlete with no login can create an account" || bad "roster name sign-up: $r"
+          r=$(fn "{\"action\":\"approve\",\"request_id\":\"$(echo "$q" | jq -r '.[0].id')\",\"profile_id\":\"$E_PID\"}" "$C_TOK")
+          p=$(adm GET "rest/v1/profiles?select=user_id,username&id=eq.$E_PID"); pv=$(adm GET "rest/v1/profile_private?select=email,student_id&profile_id=eq.$E_PID")
+          [ "$(echo "$p" | jq -r '.[0].user_id')" = "$E_UID" ] && [ -n "$E_USER" ] && [ "$(echo "$p" | jq -r '.[0].username')" = "$E_USER" ] && ok "linked to the roster athlete, roster username kept" || bad "roster link by name: $r $p"
+          [ "$(echo "$pv" | jq -r '.[0].email')" = keep@example.com ] && ok "an email already saved is left alone" || bad "saved email changed: $(echo "$pv" | jq -c '.[0].email')"
+          r=$(signin "zz rostern$R" "$PW"); [ "$(who "$(tok "$r")")" = "$E_UID" ] && ok "roster athlete signs in by name" || bad "roster name sign-in: $(echo "$r" | jq -c 'del(.access_token, .refresh_token)')"
+          ra() { adm GET "rest/v1/profile_private?select=reset_asked&profile_id=eq.$1" | jq -r '.[0].reset_asked'; }
+          r=$(fn "$(jq -nc --arg w "zz  rostern$R" '{action:"forgot",who:$w}')"); [ "$(echo "$r" | jq -r .ok)" = true ] && [ "$(ra $E_PID)" != null ] && ok "forgot password by name" || bad "forgot by name: $r $(ra $E_PID)"
+          # another kid with that same name: the hidden login address is in use, so the next number is taken
+          r=$(nsignup "Zz" "RosterN$R" "ZZID-$R-E2" "$PW2"); q=$(req_of "ZZID-$R-E2"); E2_UID=$(echo "$q" | jq -r '.[0].user_id // empty'); [ -n "$E2_UID" ] && USERS+=("$E2_UID")
+          [ "$(echo "$r" | jq -r .ok)" = true ] && [ -n "$E2_UID" ] && ok "next same-name account still gets made" || bad "same-name account after a link: $r"
+
+          # ---- 10. first-time setup by name and setup code
+          rp=$(adm POST rest/v1/profiles "{\"first_name\":\"Zz\",\"last_name\":\"Claimer$R\",\"role\":\"athlete\",\"grade\":9}"); F_PID=$(echo "$rp" | jq -r '.[0].id // empty'); [ -n "$F_PID" ] && PROFILES+=("$F_PID")
+          adm POST "rest/v1/profile_private?on_conflict=profile_id" "{\"profile_id\":\"$F_PID\",\"setup_code\":\"ZZQ7K2\"}" >/dev/null
+          adm PATCH "rest/v1/profile_private?profile_id=eq.$F_PID" "{\"setup_code\":\"ZZQ7K2\"}" >/dev/null
+          r=$(fn "{\"action\":\"claim\",\"username\":\"zz claimer$R\",\"code\":\"ZZZZZZ\",\"password\":\"$PW\"}"); echo "$r" | grep -q "name and setup code don't match" && ok "wrong setup code refused" || bad "wrong setup code: $r"
+          r=$(fn "{\"action\":\"claim\",\"username\":\"zz claimer$R\",\"code\":\"zzq7k2\",\"password\":\"$PW\"}"); F_UID=$(adm GET "rest/v1/profiles?select=user_id&id=eq.$F_PID" | jq -r '.[0].user_id // empty'); [ -n "$F_UID" ] && USERS+=("$F_UID")
+          [ "$(echo "$r" | jq -r .ok)" = true ] && [ -n "$F_UID" ] && ok "first-time setup by name and setup code" || bad "setup by name: $r"
+          r=$(signin "Zz Claimer$R" "$PW"); [ "$(who "$(tok "$r")")" = "$F_UID" ] && ok "then signs in by name" || bad "sign-in after setup: $(echo "$r" | jq -c 'del(.access_token, .refresh_token)')"
+
+          # ---- 11. several wrong passwords in a row: a short wait, then it works again
+          sleep 6
+          last=""; for i in 1 2 3 4 5 6 7 8; do last=$(signin "Zz Claimer$R" "nope-$i-$PW2"); done
+          echo "$last" | grep -q "Too many tries" && ok "8 wrong passwords in a row: asked to wait" || bad "wrong-try limit: $last"
+          r=$(signin "Zz Claimer$R" "$PW"); echo "$r" | grep -q "Too many tries" && [ -z "$(tok "$r")" ] && ok "during the wait even the right password waits" || bad "during the wait: $(echo "$r" | jq -c 'del(.access_token, .refresh_token)')"
+          KEY=$(echo "zzclaimer$R" | tr 'A-Z' 'a-z')
+          lu=$(adm GET "rest/v1/signin_tries?select=locked_until&name_key=eq.$KEY" | jq -r '.[0].locked_until // empty')
+          [ -n "$lu" ] && mins=$(( ( $(date -d "$lu" +%s) - $(date +%s) + 59 ) / 60 )) && [ "$mins" -ge 4 ] && [ "$mins" -le 5 ] && ok "the wait is 5 minutes" || bad "wait length: $lu"
+          [ "$(curl -s "$URL/rest/v1/signin_tries?select=name_key" -H "apikey: $ANON" -H "Authorization: Bearer $A_TOK" | jq 'if type=="array" then length else 0 end')" = 0 ] && ok "athletes can't read the wrong-try list" || bad "athlete reads the wrong-try list"
+          adm DELETE "rest/v1/signin_tries?name_key=eq.$KEY" >/dev/null
+          r=$(signin "Zz Claimer$R" "$PW"); [ "$(who "$(tok "$r")")" = "$F_UID" ] && ok "after the wait it works again" || bad "after the wait: $(echo "$r" | jq -c 'del(.access_token, .refresh_token)')"
+
+          echo; [ $FAIL = 0 ] && echo "ALL PASSED" || { echo "SOME FAILED"; [ "${SOFT:-false}" = true ] && exit 0; exit 1; }
