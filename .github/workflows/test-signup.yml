@@ -54,12 +54,12 @@ jobs:
             sql "alter table public.signup_requests enable trigger push_new_signup" >/dev/null
             echo "Alert trigger on: $(sql "select tgenabled from pg_trigger where tgname='push_new_signup'" | jq -r '.[0].tgenabled')"
             adm DELETE "rest/v1/signin_tries?name_key=like.zz*" >/dev/null
-            for u in $(adm GET "rest/v1/signup_requests?select=user_id&student_id=like.ZZID-$R-*" | jq -r '.[]?.user_id // empty'); do USERS+=("$u"); done
+            for u in $(adm GET "rest/v1/signup_requests?select=user_id&student_id=like.Z*-$R-*" | jq -r '.[]?.user_id // empty'); do USERS+=("$u"); done
             for r in "${USERS[@]}"; do adm DELETE "rest/v1/signup_requests?user_id=eq.$r" >/dev/null; done
             for p in "${PROFILES[@]}"; do adm DELETE "rest/v1/profiles?id=eq.$p" >/dev/null; done
             for u in "${USERS[@]}"; do adm DELETE "auth/v1/admin/users/$u" >/dev/null; done
             left=$(adm GET "rest/v1/profiles?select=id&username=ilike.zz*$GITHUB_RUN_ID*" | jq length)
-            echo "Cleanup: test profiles left = $left, test requests left = $(adm GET "rest/v1/signup_requests?select=id&student_id=like.ZZID-$R-*" | jq length), sign-in try rows left = $(adm GET "rest/v1/signin_tries?select=name_key&name_key=like.zz*" | jq length)"
+            echo "Cleanup: test profiles left = $left, test requests left = $(adm GET "rest/v1/signup_requests?select=id&student_id=like.Z*-$R-*" | jq length), sign-in try rows left = $(adm GET "rest/v1/signin_tries?select=name_key&name_key=like.zz*" | jq length)"
           }
           trap cleanup EXIT
           uid_of() { echo "$1" | jq -r '.user.id // empty'; }
@@ -152,21 +152,21 @@ jobs:
           # ---- 8. create account with no username and no email (how the app does it now)
           sleep 6
           NL="O'Namer-$R"   # apostrophe, hyphen and an accent in the first name
-          r=$(nsignup "Zzé" "$NL" "ZZID-$R-N1"); [ "$(echo "$r" | jq -r .ok)" = true ] && ok "create account with just a name" || bad "name sign-up: $r"
-          q=$(req_of "ZZID-$R-N1"); N1_UID=$(echo "$q" | jq -r '.[0].user_id // empty'); [ -n "$N1_UID" ] && USERS+=("$N1_UID")
+          r=$(nsignup "Zzé" "$NL" "Z-$R-N1"); [ "$(echo "$r" | jq -r .ok)" = true ] && ok "create account with just a name" || bad "name sign-up: $r"
+          q=$(req_of "Z-$R-N1"); N1_UID=$(echo "$q" | jq -r '.[0].user_id // empty'); [ -n "$N1_UID" ] && USERS+=("$N1_UID")
           [ "$(echo "$q" | jq -r '.[0].email')" = null ] && [ "$(echo "$q" | jq -r '.[0].username')" = "Zzé $NL" ] && ok "no email saved, hidden username is the name" || bad "name sign-up row: $(echo "$q" | jq -c '.[0] | {username, email}')"
-          r=$(nsignup "zzé" "o'namer-$R" "zzid-$R-n1"); echo "$r" | grep -q "You already have an account" && ok "same name and student ID: told to sign in" || bad "second account, same kid: $r"
+          r=$(nsignup "zzé" "o'namer-$R" "z-$R-n1"); echo "$r" | grep -q "You already have an account" && ok "same name and student ID: told to sign in" || bad "second account, same kid: $r"
           r=$(signin "zze onamer $R" "$PW"); [ "$(who "$(tok "$r")")" = "$N1_UID" ] && ok "accents, apostrophes and hyphens don't matter at sign-in" || bad "plain typing: $(echo "$r" | jq -c 'del(.access_token, .refresh_token)')"
           # one kid, two accounts, same password (second made the old way): still gets in
-          r=$(fn "$(jq -nc --arg l "$NL" --arg u "$R.n3" --arg p "$PW" --arg s "ZZID-$R-N1" '{action:"signup",first:"Zzé",last:$l,username:$u,password:$p,email:"zz@example.com",grade:10,student_id:$s,gender:"F"}')")
+          r=$(fn "$(jq -nc --arg l "$NL" --arg u "$R.n3" --arg p "$PW" --arg s "Z-$R-N1" '{action:"signup",first:"Zzé",last:$l,username:$u,password:$p,email:"zz@example.com",grade:10,student_id:$s,gender:"F"}')")
           N3_UID=$(adm GET "rest/v1/signup_requests?select=user_id&username=eq.$R.n3" | jq -r '.[0].user_id // empty'); [ -n "$N3_UID" ] && USERS+=("$N3_UID")
           r=$(signin "Zzé $NL" "$PW"); w=$(who "$(tok "$r")"); [ -n "$w" ] && { [ "$w" = "$N1_UID" ] || [ "$w" = "$N3_UID" ]; } && ok "same kid with two accounts and one password still signs in" || bad "two accounts, one kid: $(echo "$r" | jq -c 'del(.access_token, .refresh_token)')"
           # a different kid with the same name: told apart by password
-          r=$(nsignup "Zzé" "$NL" "ZZID-$R-N2" "$PW2"); q=$(req_of "ZZID-$R-N2"); N2_UID=$(echo "$q" | jq -r '.[0].user_id // empty'); [ -n "$N2_UID" ] && USERS+=("$N2_UID")
+          r=$(nsignup "Zzé" "$NL" "Z-$R-N2" "$PW2"); q=$(req_of "Z-$R-N2"); N2_UID=$(echo "$q" | jq -r '.[0].user_id // empty'); [ -n "$N2_UID" ] && USERS+=("$N2_UID")
           [ "$(echo "$r" | jq -r .ok)" = true ] && [ "$(echo "$q" | jq -r '.[0].username')" = "Zzé $NL 2" ] && ok "same name, different student ID: second account allowed" || bad "same-name second kid: $r $(echo "$q" | jq -c '.[0].username')"
           r=$(signin "Zzé $NL" "$PW2"); [ "$(who "$(tok "$r")")" = "$N2_UID" ] && ok "same-name athletes are told apart by password" || bad "same-name pair: $(echo "$r" | jq -c 'del(.access_token, .refresh_token)')"
           # ...and if two different kids ever share a name AND a password, nobody is signed in by guess
-          r=$(nsignup "Zzé" "$NL" "ZZID-$R-N4"); q=$(req_of "ZZID-$R-N4"); N4_UID=$(echo "$q" | jq -r '.[0].user_id // empty'); [ -n "$N4_UID" ] && USERS+=("$N4_UID")
+          r=$(nsignup "Zzé" "$NL" "Z-$R-N4"); q=$(req_of "Z-$R-N4"); N4_UID=$(echo "$q" | jq -r '.[0].user_id // empty'); [ -n "$N4_UID" ] && USERS+=("$N4_UID")
           r=$(signin "Zzé $NL" "$PW"); echo "$r" | grep -q "share this name and password" && [ -z "$(tok "$r")" ] && ok "same name and same password on two kids: no guessing" || bad "shared name and password: $(echo "$r" | jq -c 'del(.access_token, .refresh_token)')"
           for u in "$N3_UID" "$N4_UID"; do [ -n "$u" ] && { adm DELETE "rest/v1/signup_requests?user_id=eq.$u" >/dev/null; adm DELETE "auth/v1/admin/users/$u" >/dev/null; }; done
 
@@ -174,9 +174,9 @@ jobs:
           sleep 6
           rp=$(adm POST rest/v1/profiles "{\"first_name\":\"Zz\",\"last_name\":\"RosterN$R\",\"role\":\"athlete\",\"grade\":9}"); E_PID=$(echo "$rp" | jq -r '.[0].id // empty'); [ -n "$E_PID" ] && PROFILES+=("$E_PID")
           E_USER=$(echo "$rp" | jq -r '.[0].username // empty')
-          adm POST "rest/v1/profile_private?on_conflict=profile_id" "{\"profile_id\":\"$E_PID\",\"student_id\":\"ZZID-$R-E\",\"email\":\"keep@example.com\"}" >/dev/null
-          adm PATCH "rest/v1/profile_private?profile_id=eq.$E_PID" "{\"student_id\":\"ZZID-$R-E\",\"email\":\"keep@example.com\"}" >/dev/null
-          r=$(nsignup "Zz" "RosterN$R" "ZZID-$R-E"); q=$(req_of "ZZID-$R-E"); E_UID=$(echo "$q" | jq -r '.[0].user_id // empty'); [ -n "$E_UID" ] && USERS+=("$E_UID")
+          adm POST "rest/v1/profile_private?on_conflict=profile_id" "{\"profile_id\":\"$E_PID\",\"student_id\":\"Z-$R-E\",\"email\":\"keep@example.com\"}" >/dev/null
+          adm PATCH "rest/v1/profile_private?profile_id=eq.$E_PID" "{\"student_id\":\"Z-$R-E\",\"email\":\"keep@example.com\"}" >/dev/null
+          r=$(nsignup "Zz" "RosterN$R" "Z-$R-E"); q=$(req_of "Z-$R-E"); E_UID=$(echo "$q" | jq -r '.[0].user_id // empty'); [ -n "$E_UID" ] && USERS+=("$E_UID")
           [ "$(echo "$r" | jq -r .ok)" = true ] && ok "roster athlete with no login can create an account" || bad "roster name sign-up: $r"
           r=$(fn "{\"action\":\"approve\",\"request_id\":\"$(echo "$q" | jq -r '.[0].id')\",\"profile_id\":\"$E_PID\"}" "$C_TOK")
           p=$(adm GET "rest/v1/profiles?select=user_id,username&id=eq.$E_PID"); pv=$(adm GET "rest/v1/profile_private?select=email,student_id&profile_id=eq.$E_PID")
@@ -186,7 +186,7 @@ jobs:
           ra() { adm GET "rest/v1/profile_private?select=reset_asked&profile_id=eq.$1" | jq -r '.[0].reset_asked'; }
           r=$(fn "$(jq -nc --arg w "zz  rostern$R" '{action:"forgot",who:$w}')"); [ "$(echo "$r" | jq -r .ok)" = true ] && [ "$(ra $E_PID)" != null ] && ok "forgot password by name" || bad "forgot by name: $r $(ra $E_PID)"
           # another kid with that same name: the hidden login address is in use, so the next number is taken
-          r=$(nsignup "Zz" "RosterN$R" "ZZID-$R-E2" "$PW2"); q=$(req_of "ZZID-$R-E2"); E2_UID=$(echo "$q" | jq -r '.[0].user_id // empty'); [ -n "$E2_UID" ] && USERS+=("$E2_UID")
+          r=$(nsignup "Zz" "RosterN$R" "Z-$R-E2" "$PW2"); q=$(req_of "Z-$R-E2"); E2_UID=$(echo "$q" | jq -r '.[0].user_id // empty'); [ -n "$E2_UID" ] && USERS+=("$E2_UID")
           [ "$(echo "$r" | jq -r .ok)" = true ] && [ -n "$E2_UID" ] && ok "next same-name account still gets made" || bad "same-name account after a link: $r"
 
           # ---- 10. first-time setup by name and setup code
