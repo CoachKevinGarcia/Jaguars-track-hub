@@ -40,8 +40,8 @@
     const fail = (msg, go, x) => {
       go.disabled = false;
       let t = (x && x.message) || "That didn't work. Try again.";
-      if (/invalid login credentials/i.test(t)) t = "That username and password don't match.";
-      if (/failed to fetch|network/i.test(t)) t = "Can't reach the team server. Check your connection.";
+      if (/invalid login credentials/i.test(t)) t = "That name and password don't match.";
+      if (/failed to fetch|failed to send a request|network/i.test(t)) t = "Can't reach the team server. Check your connection.";
       msg.textContent = t;
     };
     const draw = (mode, err, ok) => {
@@ -49,20 +49,20 @@
       const sub = setup ? "First-time setup" : create ? "Create account" : newpass ? "Pick a new password" : forgot ? "Forgot password" : "Sign in";
       let fields;
       if (forgot) {
-        fields = inp("jl-who", "Username or student ID", 'autocomplete="username" autocapitalize="none" required');
+        fields = inp("jl-who", "First and last name or student ID", 'autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required');
       } else if (create) {
         fields = '<div class="two"><div>' + inp("jl-first", "First name", 'autocomplete="given-name" autocapitalize="words" required') +
           '</div><div>' + inp("jl-last", "Last name", 'autocomplete="family-name" autocapitalize="words" required') + '</div></div>' +
-          inp("jl-user", "Username", 'name="username" autocomplete="username" autocapitalize="none" required') +
+          // not shown: lets the phone save the password under the full name, which is what sign-in asks for
+          '<input id="jl-user" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" readonly style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;padding:0;border:0">' +
           inp("jl-pass", "Password", 'type="password" autocomplete="new-password" required') + pass2 +
-          inp("jl-email", "Email", 'type="email" autocomplete="email" placeholder="Personal email" required') +
           '<div class="two"><div><label for="jl-grade">Grade</label><select id="jl-grade" required><option value=""></option><option>9</option><option>10</option><option>11</option><option>12</option></select></div>' +
           '<div><label for="jl-gender">Team</label><select id="jl-gender" required><option value=""></option><option value="M">Boys</option><option value="F">Girls</option></select></div></div>' +
           inp("jl-sid", "Student ID", 'inputmode="numeric" autocomplete="off" required');
       } else if (newpass) {
         fields = inp("jl-pass", "New password", 'type="password" autocomplete="new-password" required') + pass2;
       } else {
-        fields = inp("jl-user", "Username", 'name="username" autocomplete="username" autocapitalize="words" required') +
+        fields = inp("jl-user", "First and last name", 'name="username" autocomplete="username" autocapitalize="words" autocorrect="off" spellcheck="false" required') +
           (setup ? inp("jl-code", "Setup code", 'autocomplete="one-time-code" autocapitalize="characters" maxlength="12" required') : '') +
           inp("jl-pass", setup ? "Make a password" : "Password", 'type="password" autocomplete="' + (setup ? "new-password" : "current-password") + '" required') +
           (setup ? pass2 : '');
@@ -79,11 +79,13 @@
         links + '</form>';
       const f = box.querySelector("form"), msg = box.querySelector(".err"), go = box.querySelector(".go");
       const val = id => { const i = f.querySelector("#" + id); return i ? i.value.trim() : ""; };
+      const fullName = () => (val("jl-first") + " " + val("jl-last")).trim();
+      if (create) f.addEventListener("input", () => { f.querySelector("#jl-user").value = fullName(); });
       box.querySelectorAll(".link").forEach(b => { b.onclick = () => b.dataset.guest ? openGuest(msg) : draw(b.dataset.mode, ""); });
       f.onsubmit = async e => {
         e.preventDefault(); msg.textContent = "";
         if (forgot) {
-          const who = val("jl-who"); if (!who) { msg.textContent = "Enter your username or student ID."; return; }
+          const who = val("jl-who"); if (!who) { msg.textContent = "Enter your name or student ID."; return; }
           go.disabled = true;
           try { const J = await LIB; await J.forgotPassword(who); draw("signin", "", "Sent. A coach will give you a temporary password."); } catch (x) { fail(msg, go, x); }
           return;
@@ -92,6 +94,7 @@
         go.disabled = true;
         try {
           const J = await LIB;
+          if (create) f.querySelector("#jl-user").value = fullName();
           if (create && [...f.querySelectorAll("input,select")].some(i => !i.value.trim())) throw new Error("Fill in every box.");
           if (setup || create || newpass) {
             if (p.length < 8) throw new Error("Password needs at least 8 characters.");
@@ -103,14 +106,14 @@
             box.remove(); start(J, me); return;
           }
           if (create) {
-            const fv = { first: val("jl-first"), last: val("jl-last"), username: val("jl-user"), password: p,
-                         email: val("jl-email"), grade: val("jl-grade"), studentId: val("jl-sid"), gender: val("jl-gender") };
+            const fv = { first: val("jl-first"), last: val("jl-last"), password: p,
+                         grade: val("jl-grade"), studentId: val("jl-sid"), gender: val("jl-gender") };
             await J.signUp(fv);
             draw("signin", "", "Account created. A coach has to approve it before you can sign in.");
             return;
           }
           const u = val("jl-user");
-          if (!u || !p) throw new Error("Enter your username and password.");
+          if (!u || !p) throw new Error("Enter your name and password.");
           let me;
           if (setup) {
             const code = val("jl-code");

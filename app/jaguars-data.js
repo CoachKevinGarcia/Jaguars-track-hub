@@ -3,7 +3,7 @@
 // so the screens never need to know how the back end works.
 //
 //   import * as J from "./jaguars-data.js";
-//   await J.signIn("Coach Kevin", "my password");
+//   await J.signIn("Coach Kevin", "my password");   // first and last name, or the old username
 
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm";
 import { SUPABASE_URL, SUPABASE_PUBLIC_KEY, LOGIN_DOMAIN } from "./jaguars-config.js";
@@ -38,8 +38,14 @@ export function mondayOf(isoDate) {
 // =====================================================================
 let me = null;
 
-export async function signIn(username, password) {
-  must(await sb.auth.signInWithPassword({ email: loginEmail(username), password }));
+/** Sign in with first and last name + password. The team server finds the login behind
+ *  the name (an old username works too) and hands back the session. */
+export async function signIn(name, password) {
+  const res = await sb.functions.invoke("accounts", { body: { action: "signin", name, password } });
+  if (res.error) throw new Error(await errorText(res));
+  const s = res.data || {};
+  if (!s.access_token || !s.refresh_token) throw new Error("That didn't work. Try again.");
+  must(await sb.auth.setSession({ access_token: s.access_token, refresh_token: s.refresh_token }));
   return loadMe();
 }
 
@@ -48,7 +54,7 @@ export async function signOut() {
   await sb.auth.signOut();
 }
 
-/** First time: username + setup code from a coach, then pick a password */
+/** First time: name + setup code from a coach, then pick a password */
 export async function setUpAccount(username, code, password) {
   const res = await sb.functions.invoke("accounts", {
     body: { action: "claim", username, code, password },
@@ -69,8 +75,8 @@ export async function changeMyPassword(newPassword) {
 /** Ask for an account; it waits for a coach to approve it */
 export async function signUp(f) {
   const res = await sb.functions.invoke("accounts", {
-    body: { action: "signup", first: f.first, last: f.last, username: f.username, password: f.password,
-            email: f.email, grade: f.grade, student_id: f.studentId, gender: f.gender },
+    body: { action: "signup", first: f.first, last: f.last, password: f.password,
+            grade: f.grade, student_id: f.studentId, gender: f.gender },
   });
   if (res.error) throw new Error(await errorText(res));
 }

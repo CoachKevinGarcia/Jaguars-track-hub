@@ -22,6 +22,7 @@ jobs:
       PROJECT_REF: qgfiswvzgtnqpzxcryic
       SOFT: ${{ inputs.soft }}
     steps:
+      - uses: actions/checkout@v4
       - name: Test
         run: |
           set -uo pipefail
@@ -210,4 +211,113 @@ jobs:
           adm DELETE "rest/v1/signin_tries?name_key=eq.$KEY" >/dev/null
           r=$(signin "Zz Claimer$R" "$PW"); [ "$(who "$(tok "$r")")" = "$F_UID" ] && ok "after the wait it works again" || bad "after the wait: $(echo "$r" | jq -c 'del(.access_token, .refresh_token)')"
 
+          # ---- 12. the screens themselves, in Chrome at phone width, with the made-up accounts above
+          mkdir -p /tmp/t "$GITHUB_WORKSPACE/shots" && (cd /tmp/t && npm init -y >/dev/null 2>&1 && npm i playwright-core@1.49.1 >/dev/null 2>&1)
+          (cd "$GITHUB_WORKSPACE" && python3 -m http.server 8080 >/dev/null 2>&1 &)
+          sleep 2
+          cat > /tmp/t/screens.js <<'JS'
+          const { chromium } = require('playwright-core');
+          const E = process.env, out = [];
+          const say = (ok, t) => out.push((ok ? 'PASS  ' : 'FAIL  ') + 'screen: ' + t);
+          const labels = p => p.$$eval('#jag-login label', ls => ls.map(l => l.textContent.trim()));
+          const visibleInputs = p => p.$$eval('#jag-login input, #jag-login select', is => is.filter(i => { const r = i.getBoundingClientRect(); return r.width > 20 && r.left >= 0; }).length);
+          const open = async (b) => {
+            const c = await b.newContext({ viewport: { width: 390, height: 844 } });
+            const p = await c.newPage();
+            await p.route(/sw\.js|version\.json/, r => r.abort());
+            await p.goto('http://localhost:8080/index.html');
+            await p.waitForSelector('#jag-login form', { timeout: 20000 });
+            return p;
+          };
+          (async () => {
+            const b = await chromium.launch({ channel: 'chrome' });
+            try {
+              // sign-in screen
+              let p = await open(b);
+              let L = await labels(p);
+              say(JSON.stringify(L) === JSON.stringify(['First and last name', 'Password']), 'sign-in boxes are ' + L.join(' | '));
+              await p.screenshot({ path: E.GITHUB_WORKSPACE + '/shots/1-sign-in.png' });
+              await p.fill('#jl-user', 'zz claimer' + E.R); await p.fill('#jl-pass', 'wrong-' + E.PW);
+              await p.click('#jag-login .go');
+              await p.waitForFunction(() => (document.querySelector('#jag-login .err') || {}).textContent, null, { timeout: 15000 }).catch(() => {});
+              let err = await p.$eval('#jag-login .err', e => e.textContent).catch(() => '');
+              say(err === "That name and password don't match.", 'wrong password says: ' + err);
+              await p.screenshot({ path: E.GITHUB_WORKSPACE + '/shots/2-wrong-password.png' });
+              await p.fill('#jl-pass', E.PW); await p.click('#jag-login .go');
+              const inside = await p.waitForFunction(() => !document.getElementById('jag-login') && window.JAG && JAG.me && JAG.me.id, null, { timeout: 20000 }).then(() => true, () => false);
+              const meId = inside ? await p.evaluate(() => JAG.me.id) : '';
+              say(inside && meId === E.F_PID, 'typing a name and password signs the athlete in');
+              await p.waitForTimeout(1500);
+              await p.screenshot({ path: E.GITHUB_WORKSPACE + '/shots/3-signed-in.png' });
+              // a reload keeps them signed in
+              await p.reload(); const still = await p.waitForFunction(() => window.JAG && JAG.me && JAG.me.id, null, { timeout: 20000 }).then(() => true, () => false);
+              say(still && !(await p.$('#jag-login')), 'still signed in after a reload');
+              await p.context().close();
+
+              // create account screen
+              p = await open(b);
+              await p.click('#jag-login .link[data-mode="create"]');
+              L = await labels(p);
+              say(JSON.stringify(L) === JSON.stringify(['First name', 'Last name', 'Password', 'Type it again', 'Grade', 'Team', 'Student ID']), 'create account boxes are ' + L.join(' | '));
+              say(await visibleInputs(p) === 7, 'create account shows 7 boxes');
+              await p.screenshot({ path: E.GITHUB_WORKSPACE + '/shots/4-create-account.png', fullPage: true });
+              await p.fill('#jl-first', 'Zz'); await p.fill('#jl-last', 'Screen' + E.R);
+              await p.fill('#jl-pass', E.PW); await p.fill('#jl-pass2', E.PW);
+              await p.selectOption('#jl-grade', '11'); await p.selectOption('#jl-gender', 'F'); await p.fill('#jl-sid', 'Z-' + E.R + '-S');
+              say(await p.$eval('#jl-user', i => i.value) === 'Zz Screen' + E.R, 'the phone is offered the full name to save with the password');
+              await p.click('#jag-login .go');
+              await p.waitForSelector('#jag-login .ok', { timeout: 20000 }).catch(() => {});
+              const okText = await p.$eval('#jag-login .ok', e => e.textContent).catch(() => '');
+              err = await p.$eval('#jag-login .err', e => e.textContent).catch(() => '');
+              say(/Account created/.test(okText), 'create account works without a username or email: ' + (okText || err));
+              await p.screenshot({ path: E.GITHUB_WORKSPACE + '/shots/5-after-create.png' });
+              // the same kid tries again
+              await p.click('#jag-login .link[data-mode="create"]');
+              await p.fill('#jl-first', 'zz'); await p.fill('#jl-last', 'screen' + E.R);
+              await p.fill('#jl-pass', E.PW); await p.fill('#jl-pass2', E.PW);
+              await p.selectOption('#jl-grade', '11'); await p.selectOption('#jl-gender', 'F'); await p.fill('#jl-sid', 'Z-' + E.R + '-S');
+              await p.click('#jag-login .go');
+              await p.waitForFunction(() => (document.querySelector('#jag-login .err') || {}).textContent, null, { timeout: 15000 }).catch(() => {});
+              err = await p.$eval('#jag-login .err', e => e.textContent).catch(() => '');
+              say(err === 'You already have an account. Sign in, or tap Forgot password.', 'second try says: ' + err);
+              await p.screenshot({ path: E.GITHUB_WORKSPACE + '/shots/6-already-have-account.png', fullPage: true });
+              // waiting account signs in by name and is told to wait for a coach
+              await p.click('#jag-login .link[data-mode="signin"]');
+              await p.fill('#jl-user', 'Zz Screen' + E.R); await p.fill('#jl-pass', E.PW); await p.click('#jag-login .go');
+              await p.waitForFunction(() => (document.querySelector('#jag-login .err') || {}).textContent, null, { timeout: 20000 }).catch(() => {});
+              err = await p.$eval('#jag-login .err', e => e.textContent).catch(() => '');
+              say(/coach hasn't approved/i.test(err), 'waiting account is told: ' + err);
+              await p.context().close();
+
+              // forgot password and first-time setup screens
+              p = await open(b);
+              await p.click('#jag-login .link[data-mode="forgot"]');
+              L = await labels(p);
+              say(JSON.stringify(L) === JSON.stringify(['First and last name or student ID']), 'forgot password box is ' + L.join(' | '));
+              await p.screenshot({ path: E.GITHUB_WORKSPACE + '/shots/7-forgot.png' });
+              await p.fill('#jl-who', 'zz claimer' + E.R); await p.click('#jag-login .go');
+              await p.waitForSelector('#jag-login .ok', { timeout: 20000 }).catch(() => {});
+              say(/A coach will give you a temporary password/.test(await p.$eval('#jag-login .ok', e => e.textContent).catch(() => '')), 'forgot password by name is sent');
+              await p.click('#jag-login .link[data-mode="setup"]');
+              L = await labels(p);
+              say(JSON.stringify(L) === JSON.stringify(['First and last name', 'Setup code', 'Make a password', 'Type it again']), 'first-time setup boxes are ' + L.join(' | '));
+              await p.screenshot({ path: E.GITHUB_WORKSPACE + '/shots/8-setup.png' });
+              await p.context().close();
+            } catch (x) { say(false, 'the browser check stopped: ' + String(x && x.message || x).split('\n')[0]); }
+            await b.close();
+            console.log(out.join('\n'));
+          })();
+          JS
+          so=$(R="$R" PW="$PW" F_PID="$F_PID" node /tmp/t/screens.js 2>&1); echo "$so"
+          echo "$so" | grep -q '^PASS  screen' || bad "browser check did not run"
+          echo "$so" | grep -q '^FAIL' && FAIL=1
+          S_UID=$(req_of "Z-$R-S" | jq -r '.[0].user_id // empty'); [ -n "$S_UID" ] && USERS+=("$S_UID")
+          [ "$(req_of "Z-$R-S" | jq -r '.[0].email')" = null ] && [ -n "$S_UID" ] && ok "the screen's request has no email" || bad "screen request row"
+          [ "$(ra $F_PID)" != null ] && ok "the screen's forgot password request reached the coaches' list" || bad "screen forgot request"
+
           echo; [ $FAIL = 0 ] && echo "ALL PASSED" || { echo "SOME FAILED"; [ "${SOFT:-false}" = true ] && exit 0; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sign-in-screens
+          path: shots/

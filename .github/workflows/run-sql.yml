@@ -42,7 +42,7 @@ jobs:
       - name: Try first-time setup with a made-up name
         if: inputs.check_signin
         run: |
-          echo "Expect: That username and setup code don't match. (means the lookup works)"
+          echo "Expect: That name and setup code don't match. (means the lookup works)"
           curl -s -w "\nHTTP %{http_code}\n" -X POST -H "Content-Type: application/json" \
             -d '{"action":"claim","username":"Dry Check Nobody","code":"ZZZZZZ","password":"not-a-real-password"}' \
             "https://$PROJECT_REF.supabase.co/functions/v1/accounts"
