@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-17.2";
+window.JAG_BUILD = "2026-12-17.3";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1862,13 +1862,13 @@ const tsGet = (day, aid, k) => { const r = ((S.tests[day] || {}).r || {})[aid]; 
 const tsAtt = (day, aid, k) => { const r = ((S.tests[day] || {}).r || {})[aid], a = r && r[k + "_a"]; return Array.isArray(a) && a.length > 1 ? a.map(Number) : null; };
 function tsAttH(T, at, v){ let hit = false; return at.map(x => { const d = esc(tsShow(T.u, x)[0]); if (!hit && x === v) { hit = true; return '<b style="color:var(--ink)">' + d + '</b>'; } return d; }).join(" · "); }
 const tsDayN = d => DOW[parseD(d).getDay()] + " " + fmtD(parseD(d));
-function tsView(){ tsCoLoad(); const O = tsOrder(); if (tsMode === "r" && O.length && !O.some(t => t.k === tsK)) tsK = O[0].k; const T = tsT(), wk = tsPickWk(), wks = tsWeeks(), dl = tsDayList(wk), day = tsPickDay(wk, dl), ed = tsOn();
-  if (!ed) tsMode = "r";
+function tsView(){ tsCoLoad(); const ed = tsOn(); if (!ed) tsMode = "r"; const O = tsOrder(); if (tsMode === "r" && O.length && !O.some(t => t.k === tsK)) tsK = O[0].k; const T = tsT(), rs = tsMode === "r", wk = rs ? "" : tsPickWk(), wks = rs ? [] : tsWeeks(), dl = rs ? tsDays().filter(d => tsHas(d, T.k)) : tsDayList(wk), day = rs ? (tsDay && dl.includes(tsDay) ? tsDay : dl[0] || "") : tsPickDay(wk, dl);
   const sel = (id, lab, opts, cur) => '<label>' + lab + '<select id="' + id + '">' + opts.map(o => '<option value="' + o[0] + '"' + (o[0] === cur ? " selected" : "") + '>' + esc(o[1]) + '</option>').join("") + '</select></label>';
   let h = (ed ? '<nav class="seg"><a href="#" data-tsm="r"' + (tsMode === "r" ? ' aria-current="page"' : '') + '>Results</a><a href="#" data-tsm="e"' + (tsMode === "e" ? ' aria-current="page"' : '') + '>Enter</a></nav>' : '') + '<section class="card"><div class="form" style="margin-top:0">' +
-    sel("tt-k", "Test", O.map(t => [t.k, t.n]), T.k) + (dl.length ? '<div class="two" style="grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)">' : '') + sel("tt-wk", "Week", wks.map(k => [k, "Week of " + fmtD(parseD(k))]), wk) +
+    sel("tt-k", "Test", O.map(t => [t.k, t.n]), T.k) + (rs ? (dl.length ? sel("tt-day", "Day", dl.map((d, i) => { const p = parseD(d); return [d, "Test " + (dl.length - i) + ", " + (p.getMonth() + 1) + "/" + p.getDate() + "/" + p.getFullYear()]; }), day) : '') :
+    (dl.length ? '<div class="two" style="grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)">' : '') + sel("tt-wk", "Week", wks.map(k => [k, "Week of " + fmtD(parseD(k))]), wk) +
     (dl.length ? sel("tt-day", "Day", dl.map(d => [d, tsDayN(d)]), day) + '</div>' : '') +
-    (tsMode === "e" ? sel("tt-grp", "Group", [["", "All"]].concat(GROUPS.filter(g => g[0] !== "relays").map(g => [g[0], g[1]])), tsGrp) : '') + '</div><div style="margin-top:10px">';
+    sel("tt-grp", "Group", [["", "All"]].concat(GROUPS.filter(g => g[0] !== "relays").map(g => [g[0], g[1]])), tsGrp)) + '</div><div style="margin-top:10px">';
   if (!day) return h + '<div class="status">No marks</div></div></section>';
   if (tsMode === "e") { const L = tsPpl(x => sxOk(x) && (!tsGrp || inGrp(tsGrp)(x)));
     h += L.map(x => { const v = tsGet(day, x.id, T.k), d = tsShow(T.u, v, T); return '<div class="rank"><span class="n"></span><span>' + esc(x.n) + '<small data-tsd="' + esc(x.id) + '">' + esc(d[0] + (d[1] ? " · " + d[1] : "")) + '</small></span><span class="m"><input type="text" data-tsa="' + esc(x.id) + '" data-wk="' + day + '" value="' + esc((tsAtt(day, x.id, T.k) || [v]).map(y => tsInVal(T.u, y)).join(", ")) + '" placeholder="' + ({ftin: "ft-in", in: "in", lb: "lb", reps: "reps", sec: "m:ss", m: "m", time: "m:ss", s2: "sec"})[T.u] + '" inputmode="' + (T.u === "ftin" || T.u === "sec" || T.u === "time" ? "text" : "decimal") + '" autocomplete="off" style="width:6.5em;text-align:right"></span></div>'; }).join("") || '<div class="status">Nobody</div>';
