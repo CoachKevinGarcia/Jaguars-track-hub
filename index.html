@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-16.9";
+window.JAG_BUILD = "2026-12-17.1";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1820,7 +1820,7 @@ function renderRanks(){
 }
 
 /* ---------------- testing (coaches) ---------------- */
-const TESTS = [{k: "bj", n: "Standing broad jump", u: "ftin"}, {k: "tj", n: "Standing triple jump", u: "ftin"}, {k: "vj", n: "Vertical jump", u: "in"}, {k: "mb", n: "Overhead med ball throw", u: "ftin"}, {k: "dl", n: "Trap bar deadlift", u: "lb"}, {k: "pu", n: "Push-up test", u: "reps"}, {k: "dh", n: "Dead hang test", u: "sec"}, {k: "r23", n: "23 seconds boys, 27 seconds girls", u: "m"}, {k: "m16", n: "1600 m", u: "time", lo: true}, {k: "f10", n: "10m fly", u: "s2", lo: true}];
+const TESTS = [{k: "bj", n: "Standing broad jump", u: "ftin"}, {k: "tj", n: "Standing triple jump", u: "ftin"}, {k: "vj", n: "Vertical jump", u: "in"}, {k: "mb", n: "Overhead med ball throw", u: "ftin"}, {k: "dl", n: "Trap bar deadlift", u: "lb"}, {k: "pu", n: "Push-up test", u: "reps"}, {k: "dh", n: "Dead hang test", u: "sec"}, {k: "r23", n: "23/27 second drill", u: "m"}, {k: "m16", n: "1600 m", u: "time", lo: true}, {k: "f10", n: "10m fly", u: "s2", lo: true}];
 let tsCo = null, tsCoBusy = false;
 function tsCoLoad(){ if (tsCo || tsCoBusy || !(window.JAG && JAG.me && JAG.coachNames)) return; tsCoBusy = true; JAG.coachNames().then(L => { tsCo = (L || []).map(c => ({id: c.id, n: c.n, co: 1, grp: (c.groups || []).map(g => GMAP[g]).filter(Boolean)})); tsCoBusy = false; if (curView === "ranks") renderRanks(); }).catch(() => { tsCoBusy = false; }); }
 const tsPpl = f => actives(f).concat((tsCo || []).filter(c => !f || f(c))).sort((x, y) => x.n.localeCompare(y.n));
@@ -1845,7 +1845,7 @@ function tsShow(u, v, T){ if (v == null || isNaN(v)) return ["", ""];
   if (u === "lb") return [Math.round(v) + " lb", Math.round(v / 2.20462) + " kg"];
   if (u === "reps") return [String(v), ""];
   if (u === "s2") { const dm = T && (T.d || +((String(T.n).match(/^(\d+) ?m fly/i) || [])[1] || 0)); return [v.toFixed(2), dm && v > 0 ? (dm / v * 2.23694).toFixed(1) + " mph" : ""]; }
-  if (u === "m") return [Math.round(v / 0.9144) + " yd", Math.round(v) + " m"];
+  if (u === "m") return [Math.round(v) + " m", ""];
   const mm = Math.floor(v / 60), ss = v - mm * 60, sx = u === "time" ? ss.toFixed(1).replace(/\.0$/, "") : String(Math.round(ss)); return [mm + ":" + (ss < 10 ? "0" : "") + sx, ""]; }
 const tsInVal = (u, v) => { const d = tsShow(u, v); return u === "m" ? (v == null ? "" : tsNum(tsR1(v, .1))) : d[0]; };
 const tsDay0 = () => { const t = iso(TODAY), m = iso(mondayOf(TODAY)); return TODAY.getDay() === 0 ? m : t; };
