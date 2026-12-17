@@ -1,12 +1,14 @@
 // Jaguars Track Hub : "accounts" Edge Function
 // Handles the things a phone can't do safely on its own:
-//   claim    - a kid (or coach) uses their username + setup code to set their own password
+//   signin   - sign in with first and last name + password (the app's sign-in screen).
+//              The login name behind each account stays hidden; the old username still works here too.
+//   claim    - a kid (or coach) uses their name + setup code to set their own password
 //   signup   - anyone asks for an account; the login waits until a coach approves it
 //   approve  - any coach approves a request: links it to a roster athlete or adds a new one
 //   deny     - any coach turns a request down (its login is deleted)
 //   reset    - any coach sets a temporary password; they pick a new one at next sign-in
 //   password_changed - the signed-in person picked their new password after a reset
-//   forgot   - anyone: "forgot my password" by username or student ID; coaches see the request
+//   forgot   - anyone: "forgot my password" by name or student ID; coaches see the request
 //   reset_dismiss - any coach clears a forgot-password request without resetting
 //   remove   - any coach turns off an athlete's login (dropped athlete); roster history stays.
 //              Removing a coach, or resetting the head coach's password, is head coach only.
@@ -73,6 +75,38 @@ const slug = (u: string) =>
 
 const loginEmail = (username: string) => `${slug(username)}@${LOGIN_DOMAIN}`;
 
+// A typed name boiled down so capitals, spaces, hyphens, apostrophes and accents don't matter
+// ("De La Cruz-Peña" and "delacruz pena" give the same key)
+const nameKey = (s: unknown) =>
+  String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+const fullKey = (p: { first_name?: string | null; last_name?: string | null }) =>
+  nameKey((p.first_name || "") + " " + (p.last_name || ""));
+// deno-lint-ignore no-explicit-any
+const privOf = (p: any) => (Array.isArray(p?.profile_private) ? p.profile_private[0] : p?.profile_private) || {};
+
+// Wrong passwords for one typed name: this many inside the window, then a short wait
+const TRY_LIMIT = 8, TRY_WINDOW_MS = 10 * 60_000, TRY_LOCK_MS = 5 * 60_000;
+const TOO_MANY = "Too many tries. Wait a few minutes and try again.";
+
+// Checks a password against one hidden login. Returns the session, "wrong", or "busy".
+async function passwordGrant(email: string, password: string, apikey: string) {
+  const call = (key: string) => fetch(`${URL}/auth/v1/token?grant_type=password`, {
+    method: "POST",
+    headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  let r = await call(apikey);
+  // the app's own key should work; if the gateway turns it away, use the function's key
+  if ((r.status === 401 || r.status === 403) && apikey !== adminKey()) r = await call(adminKey());
+  if (r.status === 429) return "busy";
+  if (!r.ok) {
+    if (r.status !== 400) console.error("password check answered", r.status, await r.text().catch(() => ""));
+    return "wrong";
+  }
+  const j = await r.json().catch(() => null);
+  return j?.access_token && j?.refresh_token ? { access_token: j.access_token, refresh_token: j.refresh_token } : "wrong";
+}
+
 async function caller(req: Request) {
   const admin = getAdmin();
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
@@ -116,38 +150,112 @@ async function handle(req: Request): Promise<Response> {
     return reply(400, { error: "Bad request" });
   }
 
+  // ---- signin: first and last name + password ----
+  // Finds every login that goes with the typed name (roster name, old username, or an
+  // account still waiting for a coach) and lets the password pick the right one.
+  if (body.action === "signin") {
+    const name = String(body.name ?? "").trim().slice(0, 120);
+    const password = String(body.password ?? "");
+    const key = nameKey(name);
+    if (!key || !password) return reply(400, { error: "Enter your name and password." });
+    const NO = "That name and password don't match.";
+    const [{ data: ps, error: pErr }, { data: rs }] = await Promise.all([
+      admin.from("profiles").select("user_id, username, first_name, last_name, profile_private(student_id)").not("user_id", "is", null),
+      admin.from("signup_requests").select("user_id, username, first_name, last_name, student_id"),
+    ]);
+    if (pErr) {
+      console.error("signin lookup failed", pErr);
+      return reply(500, { error: "Server setup problem: " + pErr.message });
+    }
+    // deno-lint-ignore no-explicit-any
+    // deno-lint-ignore no-explicit-any
+    const named = (p: any) => p.user_id && (fullKey(p) === key || nameKey(p.username) === key);
+    const sid = (v: unknown) => String(v ?? "").trim().toLowerCase();
+    // approved accounts first, then accounts still waiting for a coach
+    const cands: { id: string; sid: string }[] = [];
+    // deno-lint-ignore no-explicit-any
+    for (const p of (ps || []).filter(named) as any[]) if (!cands.some((c) => c.id === p.user_id)) cands.push({ id: p.user_id, sid: sid(privOf(p).student_id) });
+    // deno-lint-ignore no-explicit-any
+    for (const r of (rs || []).filter(named) as any[]) if (!cands.some((c) => c.id === r.user_id)) cands.push({ id: r.user_id, sid: sid(r.student_id) });
+    if (!cands.length) return reply(400, { error: NO });
+
+    const now = Date.now();
+    const { data: tr } = await admin.from("signin_tries").select("fails, first_at, locked_until").eq("name_key", key).maybeSingle();
+    if (tr?.locked_until && Date.parse(tr.locked_until) > now) return reply(429, { error: TOO_MANY });
+
+    const apikey = req.headers.get("apikey") || adminKey();
+    const good: { sid: string; access_token: string; refresh_token: string }[] = [];
+    for (const c of cands.slice(0, 6)) {
+      const { data: u } = await admin.auth.admin.getUserById(c.id);
+      const email = u?.user?.email;
+      if (!email) continue;
+      const got = await passwordGrant(email, password, apikey);
+      if (got === "busy") return reply(429, { error: TOO_MANY });
+      if (got !== "wrong") good.push({ sid: c.sid, ...got });
+    }
+    // Same name and same password on more than one account. With one student ID on all of them it is
+    // one kid who signed up twice: use the first (approved before waiting). Otherwise never guess.
+    if (good.length > 1 && !(good[0].sid && good.every((g) => g.sid === good[0].sid))) {
+      return reply(409, { error: "Two accounts share this name and password. Ask a coach to reset yours." });
+    }
+    if (good.length) {
+      if (tr) await admin.from("signin_tries").delete().eq("name_key", key);
+      return reply(200, { ok: true, access_token: good[0].access_token, refresh_token: good[0].refresh_token });
+    }
+
+    const fresh = !tr || now - Date.parse(tr.first_at) > TRY_WINDOW_MS;
+    const fails = fresh ? 1 : (tr.fails || 0) + 1;
+    const locked = fails >= TRY_LIMIT;
+    await admin.from("signin_tries").upsert({
+      name_key: key,
+      fails: locked ? 0 : fails,
+      first_at: fresh || locked ? new Date(now).toISOString() : tr.first_at,
+      locked_until: locked ? new Date(now + TRY_LOCK_MS).toISOString() : null,
+    }, { onConflict: "name_key" });
+    return reply(locked ? 429 : 400, { error: locked ? TOO_MANY : NO });
+  }
+
   // ---- claim: set your own password with your setup code ----
   if (body.action === "claim") {
     const username = (body.username || "").trim();
     const code = (body.code || "").trim().toUpperCase();
     const password = body.password || "";
-    if (!username || !code) return reply(400, { error: "Enter your username and setup code." });
+    if (!username || !code) return reply(400, { error: "Enter your name and setup code." });
     if (password.length < 8) return reply(400, { error: "Password needs at least 8 characters." });
 
     const { data: people, error: findErr } = await admin
       .from("profiles")
-      .select("id, username, user_id, active, profile_private(setup_code)")
+      .select("id, username, first_name, last_name, user_id, active, profile_private(setup_code)")
       .eq("active", true);
     if (findErr) {
       console.error("claim lookup failed", findErr);
       return reply(500, { error: "Server setup problem: " + findErr.message });
     }
-    const person = (people || []).find((p: any) => slug(p.username) === slug(username));
-    const priv = Array.isArray(person?.profile_private) ? person?.profile_private[0] : person?.profile_private;
-    const saved = priv?.setup_code?.toUpperCase();
+    // the box takes a first and last name (the username still works); the code picks between same names
+    const key = nameKey(username);
+    // deno-lint-ignore no-explicit-any
+    const named = (people || []).filter((p: any) => slug(p.username) === slug(username) || (key && (fullKey(p) === key || nameKey(p.username) === key)));
+    // deno-lint-ignore no-explicit-any
+    const person: any = named.find((p: any) => (privOf(p).setup_code || "").toUpperCase() === code) || (named.length === 1 ? named[0] : null);
+    const saved = (privOf(person).setup_code || "").toUpperCase();
     if (!person || !saved || saved !== code) {
-      return reply(400, { error: "That username and setup code don't match." });
+      return reply(400, { error: "That name and setup code don't match." });
     }
     if (person.user_id) {
       return reply(400, { error: "This account is already set up. Ask a coach to reset your password." });
     }
 
-    const { data: made, error } = await admin.auth.admin.createUser({
-      email: loginEmail(person.username),
-      password,
-      email_confirm: true,
-      user_metadata: { username: person.username },
-    });
+    // the hidden login address comes from the username; if that address is in use, add a number
+    let made, error;
+    for (let n = 1; n <= 12; n++) {
+      ({ data: made, error } = await admin.auth.admin.createUser({
+        email: loginEmail(n === 1 ? person.username : person.username + " " + n),
+        password,
+        email_confirm: true,
+        user_metadata: { username: person.username },
+      }));
+      if (!error || !/already|registered|exists/i.test(error.message || "")) break;
+    }
     if (error || !made?.user) return reply(400, { error: error?.message || "Couldn't make the account." });
 
     const { error: linkErr } = await admin.from("profiles").update({ user_id: made.user.id }).eq("id", person.id);
@@ -162,14 +270,16 @@ async function handle(req: Request): Promise<Response> {
   // ---- signup: ask for an account (anyone) ----
   if (body.action === "signup") {
     const t = (v: unknown, n = 80) => String(v ?? "").trim().slice(0, n);
-    const first = t(body.first), last = t(body.last), username = t(body.username, 40);
+    const first = t(body.first), last = t(body.last);
+    // older copies of the app still send a username and an email; the current one sends neither
+    let username = t(body.username, 40);
     const email = t(body.email, 120).toLowerCase(), studentId = t(body.student_id, 20);
     const password = String(body.password || "");
     const grade = Number(body.grade), gender = t(body.gender, 1).toUpperCase();
     if (!first || !last) return reply(400, { error: "Enter your first and last name." });
-    if (!slug(username)) return reply(400, { error: "Pick a username." });
     if (password.length < 8) return reply(400, { error: "Password needs at least 8 characters." });
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply(400, { error: "Enter a working email." });
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply(400, { error: "Enter a working email." });
+    if (!slug(username) && !nameKey(first + " " + last)) return reply(400, { error: "Enter your first and last name." });
     if (![9, 10, 11, 12].includes(grade)) return reply(400, { error: "Pick your grade." });
     if (!studentId) return reply(400, { error: "Enter your student ID." });
     if (gender !== "M" && gender !== "F") return reply(400, { error: "Pick boys or girls." });
@@ -177,25 +287,53 @@ async function handle(req: Request): Promise<Response> {
     const { count } = await admin.from("signup_requests").select("id", { count: "exact", head: true });
     if ((count ?? 0) >= 300) return reply(429, { error: "Too many accounts are waiting. Ask a coach." });
     const [{ data: ps }, { data: rs }] = await Promise.all([
-      admin.from("profiles").select("username"),
-      admin.from("signup_requests").select("username"),
+      admin.from("profiles").select("username, first_name, last_name, user_id, profile_private(student_id)"),
+      admin.from("signup_requests").select("username, first_name, last_name, student_id"),
     ]);
-    const taken = [...(ps || []), ...(rs || [])].some((x: { username: string }) => slug(x.username) === slug(username));
-    if (taken) return reply(400, { error: "That username is taken. Try another." });
+    // deno-lint-ignore no-explicit-any
+    const isTaken = (u: string) => [...(ps || []), ...(rs || [])].some((x: any) => slug(x.username) === slug(u));
+    if (slug(username)) {
+      if (isTaken(username)) return reply(400, { error: "That username is taken. Try another." });
+    } else {
+      // Same name and same student ID as a login that already exists (or is waiting for a coach):
+      // this is the same kid, so point them back to sign-in instead of making a second account.
+      const key = nameKey(first + " " + last), sidKey = studentId.toLowerCase();
+      const sameKid = (sid: unknown) => { const v = String(sid ?? "").trim().toLowerCase(); return !v || v === sidKey; };
+      // deno-lint-ignore no-explicit-any
+      const has = (ps || []).some((p: any) => p.user_id && fullKey(p) === key && sameKid(privOf(p).student_id))
+        // deno-lint-ignore no-explicit-any
+        || (rs || []).some((r: any) => fullKey(r) === key && sameKid(r.student_id));
+      if (has) return reply(400, { error: "You already have an account. Sign in, or tap Forgot password." });
+      // the hidden login name: their name, with a number added when it is taken
+      const base = slug(first + " " + last) ? (first + " " + last).slice(0, 36) : "Athlete";
+      username = base;
+      for (let n = 2; isTaken(username); n++) username = base + " " + n;
+    }
+    const typedUsername = !!slug(t(body.username, 40));
 
-    const { data: made, error } = await admin.auth.admin.createUser({
-      email: loginEmail(username),
-      password,
-      email_confirm: true,
-      user_metadata: { username },
-    });
+    let made, error;
+    for (let n = 0; n < 12; n++) {
+      ({ data: made, error } = await admin.auth.admin.createUser({
+        email: loginEmail(username),
+        password,
+        email_confirm: true,
+        user_metadata: { username },
+      }));
+      if (typedUsername || !error || !/already|registered|exists/i.test(error.message || "")) break;
+      // the hidden address is in use: move to the next free number
+      const m = username.match(/^(.*) (\d+)$/);
+      let k = m ? Number(m[2]) + 1 : 2;
+      const stem = m ? m[1] : username;
+      username = stem + " " + k;
+      while (isTaken(username)) { k += 1; username = stem + " " + k; }
+    }
     if (error || !made?.user) {
       if (/already|registered|exists/i.test(error?.message || "")) return reply(400, { error: "That username is taken. Try another." });
       return reply(400, { error: error?.message || "Couldn't make the account." });
     }
     const { error: insErr } = await admin.from("signup_requests").insert({
       user_id: made.user.id, username, first_name: first, last_name: last,
-      email, grade, student_id: studentId, gender,
+      email: email || null, grade, student_id: studentId, gender,
     });
     if (insErr) {
       await admin.auth.admin.deleteUser(made.user.id);
@@ -209,15 +347,16 @@ async function handle(req: Request): Promise<Response> {
   // Always answers ok, so it never tells anyone whether an account exists.
   if (body.action === "forgot") {
     const who = String(body.who ?? "").trim().slice(0, 60);
-    if (!who) return reply(400, { error: "Enter your username or student ID." });
+    if (!who) return reply(400, { error: "Enter your name or student ID." });
     const { data: people } = await admin
       .from("profiles")
-      .select("id, username, user_id, active, profile_private(student_id, reset_asked)")
+      .select("id, username, first_name, last_name, user_id, active, profile_private(student_id, reset_asked)")
       .eq("active", true)
       .not("user_id", "is", null);
-    const low = who.toLowerCase();
-    const priv = (p: any) => (Array.isArray(p.profile_private) ? p.profile_private[0] : p.profile_private) || {};
-    const hits = (people || []).filter((p: any) => slug(p.username) === slug(who) || String(priv(p).student_id ?? "").trim().toLowerCase() === low);
+    const low = who.toLowerCase(), key = nameKey(who);
+    const priv = privOf;
+    // deno-lint-ignore no-explicit-any
+    const hits = (people || []).filter((p: any) => slug(p.username) === slug(who) || (key && fullKey(p) === key) || String(priv(p).student_id ?? "").trim().toLowerCase() === low);
     if (hits.length === 1) {
       const p: any = hits[0];
       const last = priv(p).reset_asked ? Date.parse(priv(p).reset_asked) : 0;
@@ -252,11 +391,14 @@ async function handle(req: Request): Promise<Response> {
 
     let pid = body.profile_id || "";
     if (pid) {
-      const { data: p } = await admin.from("profiles").select("id, role, user_id, first_name, last_name, grade, gender").eq("id", pid).maybeSingle();
+      const { data: p } = await admin.from("profiles").select("id, role, user_id, username, first_name, last_name, grade, gender").eq("id", pid).maybeSingle();
       if (!p || p.role !== "athlete") return reply(404, { error: "Couldn't find that athlete." });
       if (p.user_id) return reply(400, { error: "That athlete already has a login." });
+      // a username the server made from their name ("First Last", "First Last 2") isn't one they picked,
+      // so the roster's own username stays; a username they typed still replaces it
+      const madeFromName = nameKey(String(r.username || "").replace(/ \d+$/, "")) === nameKey((r.first_name || "") + " " + (r.last_name || ""));
       const { error: upErr } = await admin.from("profiles").update({
-        user_id: r.user_id, username: r.username, active: true,
+        user_id: r.user_id, username: madeFromName && slug(p.username || "") ? p.username : r.username, active: true,
         first_name: p.first_name || r.first_name, last_name: p.last_name || r.last_name,
         grade: r.grade ?? p.grade, gender: r.gender ?? p.gender,
       }).eq("id", pid);
@@ -271,7 +413,7 @@ async function handle(req: Request): Promise<Response> {
     }
     const { data: priv } = await admin.from("profile_private").select("student_id").eq("profile_id", pid).maybeSingle();
     await admin.from("profile_private").upsert({
-      profile_id: pid, setup_code: null, email: r.email,
+      profile_id: pid, setup_code: null, ...(r.email ? { email: r.email } : {}),
       student_id: priv?.student_id || r.student_id,
     }, { onConflict: "profile_id" });
     await admin.from("signup_requests").delete().eq("id", r.id);
