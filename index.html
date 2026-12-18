@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-18.1";
+window.JAG_BUILD = "2026-12-18.2";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -415,6 +415,7 @@ window.JAG_BUILD = "2026-12-18.1";
 #hub .rank.pr{background:color-mix(in srgb,var(--b3) 12%,transparent);border-radius:10px}
 #hub .hxsh{display:flex;justify-content:space-between;align-items:center;gap:10px}#hub .hxsh .who{flex:1;min-width:0}#hub .hxsh .btn{flex:none}
 #hub .hxfl{margin:0 0 4px}
+#hub .top.hxtop{align-items:center;flex-wrap:wrap}#hub .top.hxtop h1{min-width:0}#hub .top.hxtop span{margin-left:auto}#hub .top.hxtop .btn{flex:none}
 #ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 6px);z-index:60;width:34px;height:34px;margin-left:-17px;border-radius:50%;background:var(--card);border:1px solid var(--line);box-shadow:0 3px 12px rgba(0,0,0,.18);display:flex;align-items:center;justify-content:center;opacity:0;transform:translateY(-50px);pointer-events:none}
 #ptr svg{width:20px;height:20px;color:var(--ink)}#ptr.go svg{animation:ptrspin .8s linear infinite}@keyframes ptrspin{to{transform:rotate(360deg)}}
 #hub .hxbt th small{display:block;font-family:var(--body);font-weight:500;font-size:12px;letter-spacing:0;text-transform:none;color:var(--muted)}
@@ -768,9 +769,9 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
   #hub #v-sched{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:repeat(5,auto) 1fr;gap:14px 18px;align-items:start}
   #hub #v-sched > *{grid-column:1;min-width:0}
   #hub #v-sched > #sc-months,#hub #v-sched > #meets-list{grid-column:2;grid-row:1 / -1}
-  #hub :is(#co-body,#me-body,#ev-body,#tm-body,#dash-body,#ap-body,#hist-body,#rel-body,#hx-body,#res-one){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;align-items:start}
-  #hub :is(#co-body,#me-body,#ev-body,#tm-body,#dash-body,#ap-body,#hist-body,#rel-body,#hx-body,#res-one) > *{min-width:0}
-  #hub :is(#co-body,#me-body,#ev-body,#tm-body,#dash-body,#ap-body,#hist-body,#rel-body,#hx-body,#res-one) > .gfull{grid-column:1 / -1}
+  #hub :is(#co-body,#me-body,#ev-body,#tm-body,#dash-body,#ap-body,#ap-hx,#hist-body,#rel-body,#hx-body,#res-one){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;align-items:start}
+  #hub :is(#co-body,#me-body,#ev-body,#tm-body,#dash-body,#ap-body,#ap-hx,#hist-body,#rel-body,#hx-body,#res-one) > *{min-width:0}
+  #hub :is(#co-body,#me-body,#ev-body,#tm-body,#dash-body,#ap-body,#ap-hx,#hist-body,#rel-body,#hx-body,#res-one) > .gfull{grid-column:1 / -1}
   #hub #co-body .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
   #hub #co-body .tiles .tile:last-child{grid-column:auto}
   #hub #rk-body :is(.card,div:not(.card)):has(> .rank){columns:2;column-gap:28px}
@@ -949,6 +950,8 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
     </form>
   </section>
   <div id="ap-log" class="pane"></div>
+  <div id="ap-hx" class="pane"></div>
+  <div id="ap-adm" class="pane"></div>
 </section>
 
 <!-- ===================== RESULTS ===================== -->
@@ -1369,13 +1372,14 @@ function swaps(a){
   return out;
 }
 function renderAthletePage(){
-  if (!curAth) return; const el = $("#ap-body"), log = $("#ap-log"), st = statusHTML();
-  if (st) { el.innerHTML = st; log.innerHTML = ""; $("#ap-formcard").hidden = true; return; }
+  if (!curAth) return; const el = $("#ap-body"), log = $("#ap-log"), hxEl = $("#ap-hx"), adm = $("#ap-adm"), st = statusHTML();
+  if (st) { el.innerHTML = st; log.innerHTML = hxEl.innerHTML = adm.innerHTML = ""; hxEl.hidden = true; $("#ap-formcard").hidden = true; return; }
   const a = getA(curAth);
-  if (!a || a.off) { el.innerHTML = '<div class="status">That athlete isn\'t on the roster.</div>'; log.innerHTML = ""; $("#ap-formcard").hidden = true; return; }
+  if (!a || a.off) { el.innerHTML = '<div class="status">That athlete isn\'t on the roster.</div>'; log.innerHTML = hxEl.innerHTML = adm.innerHTML = ""; hxEl.hidden = true; $("#ap-formcard").hidden = true; return; }
   $("#ap-formcard").hidden = false;
   const g = inGrp("sprint")(a) ? sprintGroup(a) : null, grp = a.grp || [];
-  let h = '<header class="top"><h1>' + esc(a.n) + '</h1><span>' + (a.s === "M" ? "Boys" : "Girls") + " · Grade " + esc(a.gr || "?") + '</span></header>';
+  if (!HX) hxGet(); const hxa = hxOf(a);
+  let h = '<header class="top' + (hxa ? " hxtop" : "") + '"><h1>' + esc(a.n) + '</h1><span>' + (a.s === "M" ? "Boys" : "Girls") + " · Grade " + esc(a.gr || "?") + '</span>' + (hxa ? hxShareBtn(hxa) : "") + '</header>';
   // marks
   const evs = EVENTS.map(e => e[0]).concat(["SP", "DT"]).filter(e => best(a, e));
   h += '<section class="card"><h3>Marks</h3>';
@@ -1396,8 +1400,10 @@ function renderAthletePage(){
     : '<div class="status">No roll taken for this athlete yet.</div>') + '</section>';
   el.innerHTML = h;
   const mine = S.res.filter(r => r.a === a.id).sort((x, y) => (y.d || "").localeCompare(x.d || "") || (y.ts || 0) - (x.ts || 0));
-  log.innerHTML = '<section class="card"><h3>Logged results</h3>' + (mine.map(r => resLine(r, false)).join("") || '<div class="status">Nothing logged yet.</div>') + '</section>' +
-    athExtra(a) + '<section class="card" id="ap-login" hidden></section><section class="card"><div id="rm-box"><button class="btn ghost small" type="button" id="rm-ask">Make inactive</button></div></section>';
+  log.innerHTML = '<section class="card"><h3>Logged results</h3>' + (mine.map(r => resLine(r, false)).join("") || '<div class="status">Nothing logged yet.</div>') + '</section>';
+  // The athlete's full history (bests, progress, every meet) sits on the same page, between this season's log and the account settings.
+  hxEl.innerHTML = hxa ? hxAthBody(hxa) : ""; hxEl.hidden = !hxa;
+  adm.innerHTML = athExtra(a) + '<section class="card" id="ap-login" hidden></section><section class="card"><div id="rm-box"><button class="btn ghost small" type="button" id="rm-ask">Make inactive</button></div></section>';
   if (window.JAG && JAG.fillLogin) JAG.fillLogin(a.id, $("#ap-login"));
 }
 /* ---------------- relays ---------------- */
@@ -1739,15 +1745,39 @@ const rankOf = (a, e) => { const b = best(a, e); if (!b) return ""; const hi = F
 let curMate = null, rkY = 0;
 const byName = n => actives().find(x => x.n.toLowerCase() === String(n || "").toLowerCase()) || null;
 const tmGo = x => x ? ' data-go="tm-' + esc(x.id) + '" style="cursor:pointer"' : '';
+// One profile per athlete. A roster athlete and a history athlete are the same person when the name (or an earlier spelling of it) and Boys/Girls match and the class year agrees.
+// The class year may be one off, so a grade that hasn't been moved up yet still fits. Anyone with two that could fit, or two roster entries that fit one history, is left apart.
+let PL = null;
+const seasonNow = () => TODAY.getFullYear() + (TODAY.getMonth() >= 7 ? 1 : 0);
+function profLinks(){
+  if (PL && PL.hx === HX && PL.ath === S.ath) return PL;
+  const r2h = {}, h2r = {}, n = {}, sn = seasonNow(), hc = c => c.go != null ? 12 - c.go : c.cls || null, last = c => c.r[c.r.length - 1].yr;
+  if (HX) actives().forEach(x => { const L = [...new Set(HX.NM[x.n.trim().toLowerCase() + "|" + x.s] || [])].filter(c => c.r.length); if (!L.length) return;
+    const g = parseInt(x.gr, 10), rc = g >= 9 && g <= 12 ? sn + 12 - g : null;
+    let F = rc ? L.filter(c => hc(c) === rc) : [];
+    if (!F.length) F = L.filter(c => { const h = hc(c); return rc && h ? Math.abs(h - rc) === 1 : rc ? last(c) <= rc && last(c) > rc - 4 : last(c) > sn - 4; });
+    if (F.length === 1) { r2h[x.id] = F[0]; n[F[0].id] = (n[F[0].id] || 0) + 1; h2r[F[0].id] = x; } });
+  Object.keys(r2h).forEach(k => { const id = r2h[k].id; if (n[id] > 1) { delete r2h[k]; delete h2r[id]; } });
+  return PL = {hx: HX, ath: S.ath, r2h, h2r};
+}
+const hxOf = x => (x && HX && profLinks().r2h[x.id]) || null, rosterOf = a => (a && HX && profLinks().h2r[a.id]) || null;
+// Where an athlete's page lives for whoever is looking: your own is Me, a coach gets the athlete page, everyone else the teammate page. A history page of someone on the roster leads to the same place.
+function profName(name){ if (!name || hxGuest()) return name; let id = null;
+  if (name.indexOf("tm-") === 0) id = name.slice(3);
+  else if (/^hx-a\d+$/.test(name)) { const x = HX && rosterOf(HX.A[+name.slice(4)]); if (x) id = x.id; }
+  const a = id && getA(id); if (!a || a.off) return name;
+  return viewAs ? (id === viewAs ? "me" : "tm-" + id) : hxCoach() ? "ath-" + id : "tm-" + id; }
+let apRk = false, hxAp = null;
+const seasonCard = a => { const log = S.res.filter(r => r.a === a.id).slice().sort((x, y) => String(y.d || "").localeCompare(String(x.d || "")) || (y.ts || 0) - (x.ts || 0)), days = [...new Set(log.map(r => r.d || ""))];
+  return '<section class="card"><h3>This season</h3>' + (days.map(d => { const dt = d ? parseD(d) : null, mt = MEETS.find(x => x[0] === d && x[3] !== "key");
+    return '<div class="tmday"><b>' + (dt ? DOW[dt.getDay()] + ", " + fmtD(dt) : "") + (mt ? " · " + esc(mt[1]) : "") + '</b>' + log.filter(r => (r.d || "") === d).map(r => '<div class="li"><span>' + esc(evN(r.ev, a.s) || r.ev) + '</span><span class="r"><b class="num">' + esc(r.m) + '</b>' + met(r.ev, r.m) + '</span></div>').join("") + '</div>'; }).join("") || '<div class="status">No marks logged this season yet.</div>') + '</section>'; };
 function renderMate(){
   const el = $("#tm-body"), a = getA(curMate); if (!a) { el.innerHTML = ""; return; }
   const evs = RKEV.concat(["30", "F10", "F30", "SLJ"]).filter(e => best(a, e)), grps = GROUPS.filter(g => g[0] !== "relays" && inGrp(g[0])(a)).map(g => g[1]);
   let h = '<section class="card"><div class="who"><div class="av">' + esc(a.n.split(" ").map(x => x[0]).join("").slice(0, 2)) + '</div><div><b>' + esc(a.n) + '</b><span>Grade ' + esc(a.gr) + (grps.length ? " · " + grps.join(" · ") : "") + '</span></div></div></section>';
   h += '<section class="card"><h3>Marks</h3>' + (evs.length ? '<div class="scroll"><table class="wide num fit"><thead><tr><th class="rkc">Rank</th><th>Event</th><th>Last season</th><th>PR</th><th>This season</th></tr></thead><tbody>' + evs.map(e => { const sb = bestLog(a, e), im = improve(a, e); return '<tr><td class="rkc">' + rankOf(a, e) + '</td><td>' + esc(evN(e, a.s)) + '</td><td>' + esc((a.ls || {})[e] || "") + met(e, (a.ls || {})[e]) + '</td><td>' + esc(best(a, e).d) + met(e, best(a, e).d) + '</td><td>' + (sb ? esc(sb.d) + met(e, sb.d) + (im && im.p > 0 ? ' <span class="chip">PR</span>' : '') : "") + '</td></tr>'; }).join("") + '</tbody></table></div>' : '<div class="status">No marks yet.</div>') + '</section>';
-  const log = S.res.filter(r => r.a === a.id).slice().sort((x, y) => String(y.d || "").localeCompare(String(x.d || "")) || (y.ts || 0) - (x.ts || 0)), days = [...new Set(log.map(r => r.d || ""))];
-  h += '<section class="card"><h3>This season</h3>' + (days.map(d => { const dt = d ? parseD(d) : null, mt = MEETS.find(x => x[0] === d && x[3] !== "key");
-    return '<div class="tmday"><b>' + (dt ? DOW[dt.getDay()] + ", " + fmtD(dt) : "") + (mt ? " · " + esc(mt[1]) : "") + '</b>' + log.filter(r => (r.d || "") === d).map(r => '<div class="li"><span>' + esc(evN(r.ev, a.s) || r.ev) + '</span><span class="r"><b class="num">' + esc(r.m) + '</b>' + met(r.ev, r.m) + '</span></div>').join("") + '</div>'; }).join("") || '<div class="status">No marks logged this season yet.</div>') + '</section>';
-  if (!HX) hxGet(); const hxa = HX && hxFind(a.n, a.s); if (hxa) { h = h.replace('<section class="card"><div class="who">', '<section class="card hxsh"><div class="who">').replace('</div></div></section>', '</div></div>' + hxShareBtn(hxa) + '</section>'); h += hxAthBody(hxa); }
+  h += seasonCard(a);
+  if (!HX) hxGet(); const hxa = hxOf(a); if (hxa) { h = h.replace('<section class="card"><div class="who">', '<section class="card hxsh"><div class="who">').replace('</div></div></section>', '</div></div>' + hxShareBtn(hxa) + '</section>'); h += hxAthBody(hxa); }
   el.innerHTML = h;
 }
 function hxSearch(q){ const w = String(q || "").trim().toLowerCase().split(/\s+/).filter(Boolean); if (!w.length) return null; if (!HX) return hxWait();
@@ -1959,14 +1989,20 @@ function hxGet(){ if (HX || hxP || !(window.JAG && JAG.history)) return;
       if (window.caches) caches.open(HXC).then(c => c.put("history", new Response(t, {headers: {"Content-Type": "application/json"}}))).catch(() => {});
       hxRe(); }, x => { if (!HX) { hxErr = (x && x.message) || "error"; hxRe(); } }).then(() => { hxP = null; }); }
 function hxRe(){ const f = document.activeElement, q = f && (f.id === "g-q" || f.id === "rec-q") ? f.id : "", p = q ? f.selectionStart : 0;
-  if (hxGuest()) { if (typeof renderGuest === "function") renderGuest(); } else renderCur();
+  const sf = !hxGuest() && curView === "me" ? $$("#sub-form input, #sub-form select").map(x => [x.id, x.value]) : [], sm = sf.length && $("#sub-msg"), smv = sm ? [sm.className, sm.textContent] : null, fi = sf.length && f && f.id && f.closest("#sub-form") ? f.id : "";
+  if (hxGuest()) { if (typeof renderGuest === "function") renderGuest(); } else if (curView === "athlete") renderAthletePage(); else renderCur();
+  sf.forEach(v => { const n = document.getElementById(v[0]); if (n) n.value = v[1]; }); if (smv && $("#sub-msg")) { $("#sub-msg").className = smv[0]; $("#sub-msg").textContent = smv[1]; }
+  if (fi) { const n = document.getElementById(fi); if (n) n.focus(); }
   if (q) { const n = document.getElementById(q); if (n) { n.focus(); try { n.setSelectionRange(p, p); } catch (x) {} } } }
 const hxWait = () => { hxGet(); return '<div class="status">' + (hxErr ? "Couldn't load the results history. Pull down to refresh." : "Loading…") + '</div>'; };
 function hxFind(n, s, y){ if (!HX || !n) return null; const L = HX.NM[String(n).trim().toLowerCase() + "|" + s]; if (!L) return null; y = parseInt(y, 10);
   return (y && L.find(a => a.cls && y >= a.cls - 4 && y <= a.cls)) || L[L.length - 1]; }
 const hxL = t => hxGuest() ? ' data-ghx="' + t + '" style="cursor:pointer"' : ' data-go="hx-' + t + '" style="cursor:pointer"';
-function hxAL(a){ if (!a) return ""; if (!hxGuest()) { const x = actives().find(z => z.s === a.s && z.n.toLowerCase() === String(a.n).toLowerCase()); if (x) return tmGo(x); } return hxL("a" + a.id); }
-function nameGo(n, s, y){ if (!hxGuest()) { const x = byName(n); if (x) return tmGo(x); } return hxAL(hxFind(n, s, y)); }
+function hxAL(a){ if (!a) return ""; if (!hxGuest()) { const x = rosterOf(a); if (x) return tmGo(x); } return hxL("a" + a.id); }
+// A name in a list of past marks: the history athlete of that year when there is one, so an alum who shares a name with someone on the team opens the alum's page.
+function nameGo(n, s, y){ const a = hxFind(n, s, y); if (!a && !hxGuest()) { const x = byName(n), g = x && parseInt(x.gr, 10), rc = g >= 9 && g <= 12 ? seasonNow() + 12 - g : 0; y = parseInt(y, 10);
+    if (x && (!s || x.s === s) && (!y || !rc || (y <= rc && y > rc - 4))) return tmGo(x); }
+  return hxAL(a); }
 const hxMk = r => esc(hxD(r.ev, r.mark)) + (r.w ? ' <small style="display:inline;font-weight:400">' + esc(r.w) + '</small>' : "") + (r.pr ? ' <span class="chip">PR</span>' : r.sb ? ' <span class="chip">SB</span>' : "") + hxMet(r.ev, r.mark);
 function hxChart(e, L){
   const P = L.filter(r => r.v > 0); if (P.length < 2) return "";
@@ -2042,7 +2078,8 @@ function hxSeasons(s){ if (!HX) return hxWait();
   return '<section class="card"><div class="form" style="margin-top:0"><div class="two"><label>Season<select id="hx-yr">' + HX.yrs.map(y => '<option' + (y === yr ? " selected" : "") + '>' + y + '</option>').join("") + '</select></label><label>Event<select id="hx-ev">' + evs.map(e => '<option value="' + e + '"' + (e === hxEv ? " selected" : "") + '>' + esc(hxN(e, s)) + '</option>').join("") + '</select></label></div></div><div style="margin-top:10px">' +
     (top.map((r, i) => { const a = r.a && HX.A[r.a], m = HX.M[r.m]; return '<div class="rank"' + (a ? hxAL(a) : hxL("m" + m.id)) + '><span class="n">' + (i + 1) + '</span><span>' + esc(a ? a.n : r.team || "Relay") + '<small>' + [r.gr ? "Grade " + r.gr : "", LVN[r.lvl], m.n].filter(Boolean).map(esc).join(" · ") + '</small></span><span class="m">' + esc(hxD(r.ev, r.mark)) + (r.w ? ' <small style="display:inline;font-weight:400">' + esc(r.w) + '</small>' : "") + hxMet(r.ev, r.mark) + '</span></div>'; }).join("") || '<div class="status">No marks</div>') + '</div></section>'; }
 let hxCur = "";
-function renderHx(){ const el = $("#hx-body"); if (!el) return; el.innerHTML = hxCur[0] === "m" ? hxMeetPage(+hxCur.slice(1)) : hxAthPage(+hxCur.slice(1)); }
+function renderHx(){ const el = $("#hx-body"); if (!el) return; const cn = profName("hx-" + hxCur); if (cn !== "hx-" + hxCur) { try { history.replaceState(null, "", "#" + cn); } catch (e) {} show(cn); return; }
+  el.innerHTML = hxCur[0] === "m" ? hxMeetPage(+hxCur.slice(1)) : hxAthPage(+hxCur.slice(1)); }
 document.addEventListener("change", e => { const id = e.target.id; if (!/^hx-(yr|ev|myr|fm|fs)$/.test(id)) return;
   if (id === "hx-yr") hxYr = +e.target.value; else if (id === "hx-ev") hxEv = e.target.value; else if (id === "hx-myr") hxMyr = +e.target.value;
   else if (id === "hx-fm") { $("#hx-fnew").hidden = !!e.target.value; hxFMn = e.target.value ? HX.M[e.target.value].n.toLowerCase() : ""; return; } else { hxFS = e.target.value; return; } hxRe(); });
@@ -2067,13 +2104,16 @@ function renderMe(){
   const hg = homeGroup(a), evs = RKEV.concat(["30", "F10", "F30", "SLJ"]).filter(e => best(a, e));
   const pts = Object.values(POINTS).flat().find(r => r[0] === a.n), prs = evs.filter(e => { const im = improve(a, e); return im && im.p > 0; }).length;
   const bestImp = evs.map(e => improve(a, e)).filter(Boolean).sort((p, q) => q.p - p.p)[0];
+  if (!HX) hxGet(); const hxa = hxOf(a);
   let h = (ATHU() ? acctBar() : '<div class="mockbar">You\'re viewing the app as this athlete. <button class="btn ghost small" type="button" data-vaoff="1">Back to coach view</button></div>') +
-    '<section class="card"><div class="who"><div class="av">' + esc(a.n.split(" ").map(x => x[0]).join("").slice(0, 2)) + '</div><div><b>' + esc(a.n) + '</b><span>Grade ' + esc(a.gr) + " · " + G[hg].name + " · " + G[hg].lead + '</span></div></div>' +
+    '<section class="card">' + (hxa ? '<div class="hxsh">' : '') + '<div class="who"><div class="av">' + esc(a.n.split(" ").map(x => x[0]).join("").slice(0, 2)) + '</div><div><b>' + esc(a.n) + '</b><span>Grade ' + esc(a.gr) + " · " + G[hg].name + " · " + G[hg].lead + '</span></div></div>' + (hxa ? hxShareBtn(hxa) + '</div>' : '') +
     '<div class="stat3" style="margin-top:14px"><div><b>' + prs + '</b><span>New PRs</span></div><div><b>' + (bestImp && bestImp.p > 0 ? "+" + (bestImp.p * 100).toFixed(1) + "%" : "–") + '</b><span>Improved</span></div><div><b>' + (pts ? pts[1] : 0) + '</b><span>Points last season</span></div></div></section>';
   h += '<section class="card"><h3>My marks</h3>' + (evs.length ? '<div class="scroll"><table class="wide num fit"><thead><tr><th class="rkc">Rank</th><th>Event</th><th>Last season</th><th>PR</th><th>This season</th></tr></thead><tbody>' + evs.map(e => { const sb = bestLog(a, e), im = improve(a, e); return '<tr><td class="rkc">' + rankOf(a, e) + '</td><td>' + esc(evN(e, a.s)) + '</td><td>' + esc((a.ls || {})[e] || "") + met(e, (a.ls || {})[e]) + '</td><td>' + esc(best(a, e).d) + met(e, best(a, e).d) + '</td><td>' + (sb ? esc(sb.d) + met(e, sb.d) + (im && im.p > 0 ? ' <span class="chip">PR</span>' : '') : "") + '</td></tr>'; }).join("") + '</tbody></table></div>' : '<div class="status">No marks yet.</div>') + '</section>';
   if (window.JAG_SUBMIT) h += '<section class="card"><h3>Submit a time or mark</h3><p class="lede">It shows on the rankings once a coach approves it.</p><form class="form" id="sub-form" autocomplete="off"><div class="two"><label>Event<select id="sub-ev">' + EVENTS.map(e => '<option value="' + e[0] + '">' + evN(e[0], a.s) + '</option>').join("") + '</select></label><label>Date<input type="date" id="sub-date" value="' + iso(TODAY) + '"></label></div><label>Mark<input type="text" id="sub-mark" placeholder="12.84, 2:28.1 or 18-6.5"></label><label>Note for your coach (optional)<input type="text" id="sub-note"></label><button class="btn" type="submit">Submit for approval</button><div class="msg ok" id="sub-msg">' + esc(subFlash) + '</div></form></section>';
   const mine = S.subs.filter(s => s.a === a.id).sort((x, y) => (y.ts || 0) - (x.ts || 0));
   if (window.JAG_SUBMIT && mine.length) h += '<section class="card"><h3>Waiting on a coach</h3>' + mine.map(s => '<div class="li"><span>' + esc(evN(s.ev, a.s) || s.ev) + ' <b class="num">' + esc(s.m) + '</b></span><span class="r">' + (s.status === "dismissed" ? "Not approved" : "Pending") + '</span></div>').join("") + '</section>';
+  // The rest of the profile: this season's log, then the full history (bests, progress, every meet).
+  h += seasonCard(a); if (hxa) h += hxAthBody(hxa);
   el.innerHTML = h;
 }
 
@@ -2184,7 +2224,8 @@ function renderCur(){ if (curView === "today" || curView === "history") renderTo
 function show(name){
   name = name || "today"; if (!ATHU()) landCoach(); if (ATHU()) { landAthlete(); if (name === "coach" || name === "athletes" || name === "results" || name === "groups" || name === "postplan" || name === "guestset" || name === "dash" || name.indexOf("ath-") === 0 || EMB.some(e => name === e || name.indexOf(e + "-") === 0)) name = "me"; }
   if (name !== "chat" && name.indexOf("chat-") !== 0 && window.JagChat) JagChat.hide();
-  rsEdit = rsChange = clrAsk = null; subFlash = ""; const prevView = curView; if (curView === "ranks" && (name.indexOf("tm-") === 0 || name.indexOf("hx-") === 0)) rkY = window.scrollY;
+  rsEdit = rsChange = clrAsk = null; subFlash = ""; const prevView = curView, cn = profName(name); if (cn !== name) { name = cn; try { history.replaceState(null, "", "#" + name); } catch (e) {} }
+  if (curView === "ranks" && (name.indexOf("tm-") === 0 || name.indexOf("hx-") === 0 || name.indexOf("ath-") === 0)) rkY = window.scrollY;
   const emb = EMB.find(e => name === e || name.indexOf(e + "-") === 0), embEl = emb && document.getElementById("v-" + emb);
   EMB.forEach(e => { const el = document.getElementById("v-" + e); if (el) el.hidden = e !== emb; });
   $("#hub").hidden = !!embEl;
@@ -2192,18 +2233,22 @@ function show(name){
   let v = "today";
   if (name.indexOf("ev-") === 0 && CAL.some(e => e.id === name.slice(3))) { if (evPend != null) { evGrp = evPend; evPend = null; } else if (evId !== name.slice(3)) evGrp = ""; evId = name.slice(3); v = "event"; }
   else if (name.indexOf("tm-") === 0 && getA(name.slice(3))) { v = "mate"; curMate = name.slice(3); }
-  else if (name.indexOf("hx-") === 0 && /^[am]\d+$/.test(name.slice(3))) { v = "hx"; hxCur = name.slice(3); }
-  else if (name.indexOf("ath-") === 0) { v = "athlete"; curAth = name.slice(4); $("#ap-msg").textContent = ""; renderAthletePage(); }
+  else if (name.indexOf("hx-") === 0 && /^[am]\d+$/.test(name.slice(3))) { v = "hx"; hxCur = name.slice(3); if (prevView !== "hx") hxAp = prevView === "athlete" ? apRk : null; }
+  else if (name.indexOf("ath-") === 0) { v = "athlete"; curAth = name.slice(4); $("#ap-msg").textContent = "";
+    // Reached from Ranks (or a history page opened from there), the page leads back to Ranks the way a teammate page does.
+    if (prevView !== "athlete") apRk = prevView === "hx" ? hxAp !== false : prevView === "ranks" || prevView === "mate";
+    const bk = $("#v-athlete > a.back"); bk.setAttribute("href", apRk ? "#ranks" : "#athletes"); bk.innerHTML = apRk ? "&lsaquo; Ranks" : "&lsaquo; Athletes"; renderAthletePage(); }
   else if (name === "chat" || name.indexOf("chat-") === 0) v = "chat";
   else if (TOPV.includes(name) || SUBV.includes(name)) v = name;
   if (v === "dash" && !(window.JAG && JAG.me && JAG.me.isHead)) v = "coach"; else if (v === "dash" && prevView !== "dash") loadDash();
   if (v === "me" && !viewAs) v = "coach"; if (v === "coach" && viewAs) v = "me";
-  if (v === "ranks" && prevView !== "ranks" && prevView !== "mate" && prevView !== "hx") rkH.hold = null;
-  curView = v; curSec = v === "chat" ? "chat" : v === "event" ? "sched" : v === "history" ? "today" : v === "mate" || v === "hx" ? "ranks" : (v === "today" || v === "sched" || v === "ranks") ? v : viewAs ? "me" : "coach";
+  const fromRk = prevView === "mate" || prevView === "hx" || (prevView === "athlete" && apRk);
+  if (v === "ranks" && prevView !== "ranks" && !fromRk) rkH.hold = null;
+  curView = v; curSec = v === "chat" ? "chat" : v === "event" ? "sched" : v === "history" ? "today" : v === "mate" || v === "hx" || (v === "athlete" && apRk) ? "ranks" : (v === "today" || v === "sched" || v === "ranks") ? v : viewAs ? "me" : "coach";
   $$(".view").forEach(s => { s.hidden = s.id !== "v-" + v; });
-  renderCur(); renderNav(); if (v === "chat" && window.JagChat) JagChat.render(name); window.scrollTo(0, v === "ranks" && (prevView === "mate" || prevView === "hx") ? rkY : 0);
+  renderCur(); renderNav(); if (v === "chat" && window.JagChat) JagChat.render(name); window.scrollTo(0, v === "ranks" && fromRk ? rkY : 0);
 }
-function go(name){ try { if (location.hash.slice(1) !== name) location.hash = name; } catch (e) {} show(name); }
+function go(name){ name = profName(name); try { if (location.hash.slice(1) !== name) location.hash = name; } catch (e) {} show(name); }
 window.addEventListener("hashchange", () => show(location.hash.slice(1)));
 /* ---------------- swipe: left/right between the bottom tabs, right to go back ---------------- */
 const swStand = () => !!(navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches));
@@ -2320,7 +2365,7 @@ document.addEventListener("toggle", e => { const d = e.target; if (d && d.matche
 /* ---------------- tablets and computers: cards pair up two to a row; anything else, and a card left over, takes the whole row ---------------- */
 function gridFit(p){ let run = []; const flush = () => { if (run.length % 2) run[run.length - 1].classList.add("gfull"); run = []; };
   [...p.children].forEach(c => { if (c.hidden) return; c.classList.remove("gfull"); if (c.matches(".card") && !c.querySelector("table.wide, .scroll, .sheet, .tiles")) run.push(c); else { flush(); c.classList.add("gfull"); } }); flush(); }
-["co-body", "me-body", "ev-body", "tm-body", "dash-body", "ap-body", "hist-body", "rel-body", "hx-body", "res-one"].forEach(id => { const p = document.getElementById(id); if (!p) return; gridFit(p); new MutationObserver(() => gridFit(p)).observe(p, {childList: true}); });
+["co-body", "me-body", "ev-body", "tm-body", "dash-body", "ap-body", "ap-hx", "hist-body", "rel-body", "hx-body", "res-one"].forEach(id => { const p = document.getElementById(id); if (!p) return; gridFit(p); new MutationObserver(() => gridFit(p)).observe(p, {childList: true}); });
 
 /* ---------------- guest view (no account; data from guest_view only) ---------------- */
 const GLINKS = [["Instagram", "https://www.instagram.com/jvhs_trackandfield/"], ["Linktree", "https://linktr.ee/coachgarcia.kevin"]];
