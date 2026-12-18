@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-18.3";
+window.JAG_BUILD = "2026-12-18.4";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1110,7 +1110,7 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
 </div>
 
 <nav id="nav" aria-label="Main"></nav>
-<script src="app/jaguars-db.js?v=18"></script>
+<script src="app/jaguars-db.js?v=19"></script>
 <script type="module" src="app/jaguars-chat.js?v=11"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1379,7 +1379,7 @@ function renderAthletePage(){
   $("#ap-formcard").hidden = false;
   const g = inGrp("sprint")(a) ? sprintGroup(a) : null, grp = a.grp || [];
   if (!HX) hxGet(); const hxa = hxOf(a);
-  let h = '<header class="top' + (hxa ? " hxtop" : "") + '"><h1>' + esc(a.n) + '</h1><span>' + (a.s === "M" ? "Boys" : "Girls") + " · Grade " + esc(a.gr || "?") + '</span>' + (hxa ? hxShareBtn(hxa) : "") + '</header>';
+  let h = '<header class="top' + (hxa ? " hxtop" : "") + '"><h1>' + esc(a.n) + '</h1><span>' + (a.s === "M" ? "Boys" : "Girls") + " · Grade " + esc(a.gr || "?") + '</span>' + (hxa ? hxShareBtn(hxa) : "") + '</header>' + (window.JSU ? '<div class="gfull su-gact">' + JSU.findBtn(a.id) + JSU.viewAsBtn(a.id) + '</div>' : '');
   // marks
   const evs = EVENTS.map(e => e[0]).concat(["SP", "DT"]).filter(e => best(a, e));
   h += '<section class="card"><h3>Marks</h3>';
@@ -1389,7 +1389,7 @@ function renderAthletePage(){
     if (!goal) { if (e === "100" && g != null) goal = sprintGoal(a, g); else if (e === "LJ" || e === "TJ" || e === "HJ") goal = jumpGoal(a, e); }
     return '<tr><td>' + esc(EVNAME[e] || e) + '</td><td>' + esc((a.ls && a.ls[e]) || "") + met(e, a.ls && a.ls[e]) + '</td><td>' + esc(b.d) + (fld ? ' <span class="met">' + metric(b.v) + '</span>' : '') + (b.src === "log" ? ' <span class="chip">new</span>' : '') + '</td><td>' + esc(goal) + '</td></tr>'; }).join("") + '</tbody></table></div>';
   else h += '<div class="status">No marks yet. Log the first one below.</div>';
-  h += '</section>';
+  h += '</section>'; if (window.JSU) h += JSU.card(a.id);
 
   const MN = {P: "Present", L: "Late", E: "Excused", A: "Absent", C: "Competing"};
   const days = Object.keys(S.att).filter(d => S.att[d] && S.att[d].type !== "off" && S.att[d].marks && S.att[d].marks[a.id]).sort().reverse();
@@ -1714,7 +1714,7 @@ function renderToday(){
   const top = pe && !offToday ? rsvpCard(pe, tdGroup) : '<section class="card rsv practice"><div class="rs-head daycard" style="border:0;margin:0;padding:0"><b><span class="dyf" data-f="' + DOWF[TODAY.getDay()] + '" data-s="' + DOW[TODAY.getDay()] + '">' + DOWF[TODAY.getDay()] + '</span>' + ", " + fmtD(TODAY) + ' <span class="dot">·</span> <span class="hl2">' + (hwToday ? "Home workout" : "No practice") + '</span></b></div></section>';
   const raw0 = onDay(wkThis, TODAY); const under = t0.length ? rowsHTML(t0, null, iso(TODAY)) : offToday ? "" : raw0.length ? rowsHTML(raw0, null, iso(TODAY)) : '<div class="row"><div class="v" style="grid-column:1 / -1"><span class="chip" style="margin:0">Not posted</span></div></div>';
   const relToday = tdGroup !== "relays" && a && inGrp("relays")(a) && onDay(posted("relays", mon), TODAY).some(s => !/^no practice$/i.test(s.k));
-  let h = '<section class="card tdc' + (hwToday ? " hwh" : "") + '">' + top + (relToday ? '<div class="tdrows" style="padding-top:10px"><a href="#" data-g="relays" class="chip rt">Relays today &rsaquo;</a></div>' : '') + (under ? '<div class="tdrows">' + under + '</div>' : '') + '</section>' + (nm && tdGroup !== "relays" ? '<h4>Upcoming meet</h4>' + rsvpCard(nm, tdGroup) : '') + '<details class="card fold"><summary>Warm-up</summary>' + $("#warmup-tpl").innerHTML + '</details>';
+  let h = '<section class="card tdc' + (hwToday ? " hwh" : "") + '">' + top + (relToday ? '<div class="tdrows" style="padding-top:10px"><a href="#" data-g="relays" class="chip rt">Relays today &rsaquo;</a></div>' : '') + (under ? '<div class="tdrows">' + under + '</div>' : '') + '</section>' + (nm && tdGroup !== "relays" ? '<h4>Upcoming meet</h4>' + rsvpCard(nm, tdGroup) : '') + (window.JSU ? JSU.home(tdGroup) : '<details class="card fold"><summary>Warm-up</summary>' + $("#warmup-tpl").innerHTML + '</details>');
   const weekRows = (rows, m) => { const D6 = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]; if (!rows.every(r => DOW.indexOf(r.days) >= 0)) return rowsHTML(rows);
     const dateOf = d => { const x = new Date(m); x.setDate(x.getDate() + DOW.indexOf(d) - 1); return x; };
     return (rows.some(r => r.days === "Sun") ? ["Sun"] : []).concat(D6).map(d => { const rs = rows.filter(r => r.days === d), dt = dateOf(d), tg = dayTags(dt); let h;
@@ -2111,8 +2111,9 @@ function renderMe(){
   if (!HX) hxGet(); const hxa = hxOf(a);
   let h = (ATHU() ? acctBar() : '<div class="mockbar">You\'re viewing the app as this athlete. <button class="btn ghost small" type="button" data-vaoff="1">Back to coach view</button></div>') +
     '<section class="card">' + (hxa ? '<div class="hxsh">' : '') + '<div class="who"><div class="av">' + esc(a.n.split(" ").map(x => x[0]).join("").slice(0, 2)) + '</div><div><b>' + esc(a.n) + '</b><span>Grade ' + esc(a.gr) + " · " + G[hg].name + " · " + G[hg].lead + '</span></div></div>' + (hxa ? hxShareBtn(hxa) + '</div>' : '') +
-    '<div class="stat3" style="margin-top:14px"><div><b>' + prs + '</b><span>New PRs</span></div><div><b>' + (bestImp && bestImp.p > 0 ? "+" + (bestImp.p * 100).toFixed(1) + "%" : "–") + '</b><span>Improved</span></div><div><b>' + (pts ? pts[1] : 0) + '</b><span>Points last season</span></div></div></section>';
+    '<div class="stat3" style="margin-top:14px"><div><b>' + prs + '</b><span>New PRs</span></div><div><b>' + (bestImp && bestImp.p > 0 ? "+" + (bestImp.p * 100).toFixed(1) + "%" : "–") + '</b><span>Improved</span></div><div><b>' + (pts ? pts[1] : 0) + '</b><span>Points last season</span></div></div></section>' + (window.JSU ? '<div class="gfull">' + JSU.findBtn(a.id) + '</div>' : '');
   h += '<section class="card"><h3>My marks</h3>' + (evs.length ? '<div class="scroll"><table class="wide num fit"><thead><tr><th class="rkc">Rank</th><th>Event</th><th>Last season</th><th>PR</th><th>This season</th></tr></thead><tbody>' + evs.map(e => { const sb = bestLog(a, e), im = improve(a, e); return '<tr><td class="rkc">' + rankOf(a, e) + '</td><td>' + esc(evN(e, a.s)) + '</td><td>' + esc((a.ls || {})[e] || "") + met(e, (a.ls || {})[e]) + '</td><td>' + esc(best(a, e).d) + met(e, best(a, e).d) + '</td><td>' + (sb ? esc(sb.d) + met(e, sb.d) + (im && im.p > 0 ? ' <span class="chip">PR</span>' : '') : "") + '</td></tr>'; }).join("") + '</tbody></table></div>' : '<div class="status">No marks yet.</div>') + '</section>';
+  if (window.JSU) h += JSU.card(a.id);
   if (window.JAG_SUBMIT) h += '<section class="card"><h3>Submit a time or mark</h3><p class="lede">It shows on the rankings once a coach approves it.</p><form class="form" id="sub-form" autocomplete="off"><div class="two"><label>Event<select id="sub-ev">' + EVENTS.map(e => '<option value="' + e[0] + '">' + evN(e[0], a.s) + '</option>').join("") + '</select></label><label>Date<input type="date" id="sub-date" value="' + iso(TODAY) + '"></label></div><label>Mark<input type="text" id="sub-mark" placeholder="12.84, 2:28.1 or 18-6.5"></label><label>Note for your coach (optional)<input type="text" id="sub-note"></label><button class="btn" type="submit">Submit for approval</button><div class="msg ok" id="sub-msg">' + esc(subFlash) + '</div></form></section>';
   const mine = S.subs.filter(s => s.a === a.id).sort((x, y) => (y.ts || 0) - (x.ts || 0));
   if (window.JAG_SUBMIT && mine.length) h += '<section class="card"><h3>Waiting on a coach</h3>' + mine.map(s => '<div class="li"><span>' + esc(evN(s.ev, a.s) || s.ev) + ' <b class="num">' + esc(s.m) + '</b></span><span class="r">' + (s.status === "dismissed" ? "Not approved" : "Pending") + '</span></div>').join("") + '</section>';
@@ -2130,7 +2131,7 @@ function renderCoach(){
   h += '<section class="card"><h3>Approvals' + (pend.length ? " · " + pend.length : "") + '</h3>' + (pend.map(s => { const a = getA(s.a), b = best(a, s.ev), v = parseMark(s.ev, s.m), pr = b && (FIELD.has(s.ev) ? v > b.v : v < b.v);
     return '<div class="pend" data-id="' + esc(s.id) + '"><div class="li" style="padding:0;border:0;min-height:0"><span><b>' + esc(a.n) + '</b></span><span class="r">' + (s.d ? fmtD(parseD(s.d)) : "") + '</span></div><div>' + esc(evN(s.ev, a.s) || s.ev) + ' <b class="num">' + esc(s.m) + '</b>' + met(s.ev, s.m) + (pr ? ' <span class="chip">Would be a PR</span>' : '') + '<small style="display:block;color:var(--muted);font-size:13.5px">Best on record: ' + (b ? esc(b.d) : "none") + (s.note ? " · Note: " + esc(s.note) : "") + '</small></div>' +
       '<input type="text" class="fix" id="fix-' + esc(s.id) + '" value="' + esc(s.m) + '" aria-label="Corrected mark" hidden><div class="acts"><button class="btn ok small" type="button" data-act="approve">Approve</button><button class="btn ghost small" type="button" data-act="fix">Fix</button><button class="btn ghost small" type="button" data-act="dismiss">Dismiss</button></div></div>'; }).join("") || '<div class="status">Nothing waiting. Times an athlete submits show up here.</div>') + '</section>';
-  h += '<h4>Coach tools</h4><div class="tiles">' + [["roll", "Roll call", "Take roll, import, print"], ["results", "Results", "Log marks and test days"], ["athletes", "Athletes", "Roster and athlete pages"], ["groups", "Groups + paces", "Sprint groups, distance paces"], ["postplan", "Post plan", ""], ["guestset", "Guest page", ""]].concat(window.JAG && JAG.me && JAG.me.isHead ? [["dash", "Dashboard", ""]] : []).map(t => '<a class="tile" href="#' + t[0] + '"><b>' + t[1] + '</b><span>' + t[2] + '</span></a>').join("") + '</div>';
+  h += '<h4>Coach tools</h4><div class="tiles">' + [["roll", "Roll call", "Take roll, import, print"], ["results", "Results", "Log marks and test days"], ["athletes", "Athletes", "Roster and athlete pages"], ["groups", "Groups + paces", "Sprint groups, distance paces"], ["postplan", "Post plan", ""], ["guestset", "Guest page", ""]].concat(window.JAG && JAG.me && JAG.me.isHead ? [["dash", "Dashboard", ""]] : []).map(t => '<a class="tile" href="#' + t[0] + '"><b>' + t[1] + '</b><span>' + t[2] + '</span></a>').join("") + (window.JSU ? JSU.tile() : "") + '</div>';
   h += ccContacts();
   h += '<section class="card"><h3>See it as an athlete</h3><p class="lede">Opens the app the way one athlete would see it. Anything you answer or submit there is saved under their name.</p><div class="form"><label>Athlete<select id="va-sel"><option value="">Choose an athlete</option>' + actives().map(a => '<option value="' + esc(a.id) + '">' + esc(a.n) + '</option>').join("") + '</select></label><button class="btn ghost" type="button" data-vaon="1">View as this athlete</button></div></section>';
   el.innerHTML = h; if (window.JAG && JAG.fillPending) JAG.fillPending(el); if (window.JAG && JAG.fillActivity) JAG.fillActivity(el); if (window.JAG && JAG.fillCoaches) JAG.fillCoaches(el);
@@ -2260,7 +2261,7 @@ function swCur(){ if (document.body.classList.contains("jag-guest")) return {el:
   const r = $("#v-roll"); if (r && !r.hidden) return {el: r, roll: true};
   return {el: $("#hub .view:not([hidden])")}; }
 function swOverlay(){ const lg = document.getElementById("jag-login"), ov = document.getElementById("overlay");
-  return !!(document.getElementById("jc-sheet") || document.querySelector(".jc-viewer") || (ov && !ov.hidden) || (lg && lg.getClientRects().length)); }
+  return !!(document.getElementById("su-panel") || document.getElementById("jc-sheet") || document.querySelector(".jc-viewer") || (ov && !ov.hidden) || (lg && lg.getClientRects().length)); }
 function swHScroll(t, stop){ for (let n = t; n && n !== stop && n !== document.body; n = n.parentElement) { if (n.scrollWidth > n.clientWidth + 2) { const o = getComputedStyle(n).overflowX; if (o === "auto" || o === "scroll") return true; } } return false; }
 function swTargets(c){
   if (c.guest) { const b = gHx ? $("[data-ghxback]", c.el) : null; return {back: b ? () => b.click() : null}; }
@@ -2527,11 +2528,17 @@ document.addEventListener("click", async e => {
   try { await JAG.setCoachGroups(id, groups, main); dMsg[id] = "Saved."; await loadDash(); } catch (x) { dMsg[id] = "Couldn't save that."; renderDash(); }
 });
 
+/* what app/jaguars-setup.js (setups, how-tos, warm-ups, search) needs from the app */
+window.JAGAPP = { S, getA, esc, actives, GROUPS, G, inGrp, best, EVENTS, evN, met, metric, fmtField, TESTS, tsShow, hxOf, hxGet, HXO, hxN, hxD, hxMet, hxBt, hxOrd, LVN, MEETS, fmtD, parseD,
+  renderData: () => renderData(), get HX(){ return HX; }, get viewAs(){ return viewAs; }, get tdGroup(){ return tdGroup; },
+  asAthlete(id){ const a = getA(id); if (!a) return; viewAs = id; tdGroup = landGroup(a); rkSex = a.s; go("today"); } };
+
 setupMeets(); setupSheet(); setupForms();
 show(location.hash.slice(1)); renderData(); initData();
 if (window.JAG) JAG.ready.then(() => { show(location.hash.slice(1)); renderData(); });
 })();
 </script>
+<script src="app/jaguars-setup.js?v=1"></script>
 <script>
 (function(){
 "use strict";

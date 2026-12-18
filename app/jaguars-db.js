@@ -337,8 +337,21 @@
       async add(d) { const id = newId(); const { error } = await sb.from("app_docs").insert({ collection: c, id, data: d || {} }); fail(error); return id; },
       async del(id) { const { error } = await sb.from("app_docs").delete().eq("collection", c).eq("id", id); fail(error); }
     });
+    /* ---- each athlete's own event setup: one row per athlete. An athlete can read only their own row, coaches read and write all of them. ---- */
+    const SETUP = {
+      tables: ["athlete_setups"],
+      async list() {
+        const { data, error } = await sb.from("athlete_setups").select("profile_id, data");
+        if (error) throw error; return (data || []).map(r => ({ id: r.profile_id, data: r.data || {} }));
+      },
+      async get(id) { if (!uuidRe.test(id)) return null; const { data } = await sb.from("athlete_setups").select("data").eq("profile_id", id).maybeSingle(); return data ? data.data || {} : null; },
+      async set(id, d) { const { error } = await sb.from("athlete_setups").upsert({ profile_id: id, data: d || {}, updated_by: me.id, updated_at: new Date().toISOString() }, { onConflict: "profile_id" }); fail(error); return id; },
+      async update(id, patch) { return this.set(id, deepMerge((await this.get(id)) || {}, patch || {})); },
+      async add() { throw new Error("A setup belongs to one athlete."); },
+      async del(id) { const { error } = await sb.from("athlete_setups").delete().eq("profile_id", id); fail(error); }
+    };
     const back = {};
-    const backend = c => back[c] || (back[c] = c === "athletes" ? ATH : c === "rsvp" ? RS : DOCS(c));
+    const backend = c => back[c] || (back[c] = c === "athletes" ? ATH : c === "rsvp" ? RS : c === "setups" ? SETUP : DOCS(c));
 
     /* ---- Firestore-like wrappers the app uses ---- */
     const snapDoc = (id, data) => ({ id, exists: data != null, data: () => (data == null ? undefined : data) });
