@@ -279,6 +279,8 @@
     // setup
     if (maySee(a.id)) { const data = setupOf(a.id); SECS.forEach(s => { const h = secHTML(s, data[s.k]); if (!h) return;
       add("My setup", "my setup " + s.n + " " + s.w + " " + FLD[s.t].map(f => (f.p || "") + " " + f.n).join(" ") + " marks " + h.replace(/<[^>]*>/g, " ").replace(/&[a-z#0-9]+;/g, " "), h); }); }
+    // the rest of the profile: goals, dual meet points, sign-up answers, attendance, records (rows come from the app)
+    if (A.profMore) A.profMore(a).forEach(x => add(x.c, x.hay, li(x.t, x.sub, x.v)));
     // how-tos and warm-ups
     gList().forEach(x => add("How-tos and warm-ups", (x.k === "h" ? "how to howto how-tos " : "warm up warmup warm-ups ") + x.t + " " + (x.g || []).map(g => (G[g] || {}).name || "").join(" ") + " " + x.b, gFold(x, false)));
     return out;
@@ -287,7 +289,7 @@
     const a = getA(fdAid), tk = words(q).trim().split(" ").filter(Boolean); if (!a || !tk.length) return "";
     const hit = findItems(a).filter(it => tk.every(t => it.h.indexOf(" " + t) >= 0));
     if (!hit.length) return '<div class="status">Not found</div>';
-    let h = ""; ["PRs", "My setup", "This season", "Meet history", "Testing", "How-tos and warm-ups"].forEach(c => { const L = hit.filter(it => it.c === c); if (!L.length) return;
+    let h = ""; ["PRs", "My setup", "Goals", "This season", "Meet history", "Testing", "Dual meet points", "Sign-up answers", "Attendance", "Records", "How-tos and warm-ups"].forEach(c => { const L = hit.filter(it => it.c === c); if (!L.length) return;
       const lab = c === "My setup" && isCoach() ? "Setup" : c;
       if (c === "My setup") h += '<h4>' + lab + '</h4><section class="card">' + L.map(it => it.html).join("") + '</section>';
       else if (c === "How-tos and warm-ups") h += '<h4>' + lab + '</h4>' + L.map(it => it.html).join("");

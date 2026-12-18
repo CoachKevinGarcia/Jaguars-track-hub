@@ -665,6 +665,26 @@
     await J.postAnnouncement(body, end.toISOString(), false);
   };
 
+  /* ===================== the athlete profile: own attendance, and one athlete's clearance for coaches ===================== */
+  // A signed-in athlete's own roll marks, one row per day. The database function hands back only the caller's own.
+  JAG.myRoll = async () => {
+    if (!JAG.me || !JAG.me.athlete) return null;
+    const J = await LIB;
+    const { data, error } = await J.sb.rpc("my_attendance");
+    if (error) throw error;
+    return data || [];
+  };
+  // Clearance for one athlete (coaches only, by the database's rule). Same reading as the Dashboard: cleared and not past its end date.
+  JAG.clearOf = async id => {
+    if (!JAG.me || JAG.me.athlete || !id) return null;
+    const J = await LIB;
+    const { data, error } = await J.sb.from("clearances").select("cleared, status, expires_on").eq("profile_id", id).limit(1);
+    if (error) throw error;
+    const c = (data || [])[0]; if (!c) return null;
+    const today = new Date().toISOString().slice(0, 10);
+    return { ok: !!c.cleared && !(c.expires_on && c.expires_on < today), cl: !!c.cleared, s: c.status || "", x: c.expires_on || "" };
+  };
+
   /* ===================== head coach: dashboard data ===================== */
   JAG.headData = async () => {
     if (!JAG.me || !JAG.me.isHead) return null;
