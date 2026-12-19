@@ -694,6 +694,20 @@
     return { ok: !!c.cleared && !(c.expires_on && c.expires_on < today), cl: !!c.cleared, s: c.status || "", x: c.expires_on || "" };
   };
 
+  /* ===================== any coach: the Needs attention card on the Coach page ===================== */
+  // Each athlete's clearance (same reading as the Dashboard: cleared and not past its end date) and the accounts waiting on a coach.
+  JAG.attention = async () => {
+    if (!JAG.me || JAG.me.athlete) return null;
+    const J = await LIB;
+    const [cl, rq] = await Promise.all([
+      J.sb.from("clearances").select("profile_id, cleared, status, expires_on").not("profile_id", "is", null),
+      J.sb.from("signup_requests").select("first_name, last_name, created_at").order("created_at")
+    ]);
+    const today = new Date().toISOString().slice(0, 10), clear = {};
+    (cl.data || []).forEach(c => { clear[c.profile_id] = { ok: !!c.cleared && !(c.expires_on && c.expires_on < today), cl: !!c.cleared, s: c.status || "", x: c.expires_on || "" }; });
+    return { clear: cl.error ? null : clear, pending: rq.error ? null : (rq.data || []).map(r => ({ n: ((r.first_name || "") + " " + (r.last_name || "")).trim(), at: r.created_at || "" })) };
+  };
+
   /* ===================== head coach: dashboard data ===================== */
   JAG.headData = async () => {
     if (!JAG.me || !JAG.me.isHead) return null;
