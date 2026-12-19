@@ -1,0 +1,104 @@
+name: Check profile tabs and Needs attention
+
+# Opens the app's own page in Chrome at phone and computer widths with made-up
+# athletes (no sign-in, nothing sent anywhere), walks the profile tabs and the
+# Coach tab, and saves pictures. A failed check is printed, it never fails the run.
+on:
+  push:
+    paths: [".github/workflows/test-profile-tabs.yml"]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/t shots && cd /tmp/t && npm init -y >/dev/null && npm i playwright-core@1.49.1 >/dev/null
+          (cd "$GITHUB_WORKSPACE" && python3 -m http.server 8080 >/dev/null 2>&1 &)
+          sleep 2
+          cat > /tmp/t/check.js <<'JS'
+          const { chromium } = require('playwright-core');
+          const OUT = process.env.GITHUB_WORKSPACE + '/shots/';
+          function mock(role) {
+            const day = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+            const ATH = {
+              a1: { first: 'Mia', last: 'Testa', gender: 'Girls', grade: '11', groups: ['Sprints', 'Jumps'], pr: { '100': '13.50', '200': '27.90', 'LJ': '15-4' }, ls: { '100': '13.72' } },
+              a2: { first: 'Leo', last: 'Sampleson', gender: 'Boys', grade: '12', groups: ['Sprints'], pr: { '100': '11.90', '400': '54.2' } },
+              a3: { first: 'Ana', last: 'Newkid', gender: 'Girls', grade: '9', groups: ['Distance'], pr: {} },
+              a4: { first: 'Sam', last: 'Longname-Hyphenated', gender: 'Boys', grade: '10', groups: ['Distance'], pr: { '1600': '5:12.4' } },
+              a5: { first: 'Rosa', last: 'Example', gender: 'Girls', grade: '10', groups: ['Throws'], pr: {} },
+              a6: { first: 'Dan', last: 'Madeup', gender: 'Boys', grade: '11', groups: ['Hurdles'], pr: {} } };
+            const RES = { r1: { a: 'a1', ev: '100', m: '13.41', d: day(9), ts: 3 }, r2: { a: 'a1', ev: 'LJ', m: '15-9', d: day(9), ts: 2 }, r3: { a: 'a1', ev: '200', m: '27.80', d: day(2), ts: 1 } };
+            const ATT = {}; [1, 2, 3, 6, 7, 8].forEach((n, i) => { ATT[day(n)] = { type: 'practice', marks: { a1: i < 3 ? 'A' : 'P', a2: 'P', a3: i % 2 ? 'A' : 'P', a4: 'A', a5: 'P', a6: i === 0 ? 'L' : 'P' } }; });
+            const HXD = { a: [[1, 'Mia Testa', 'W', 2028, []], [2, 'Leo Sampleson', 'M', 2027, []]],
+              m: [[10, 'Jurupa Valley vs Rubidoux', '2026-03-12', 2026, null], [11, 'Jurupa Valley vs Patriot', '2025-03-27', 2025, null], [12, 'River Valley League Finals', '2026-04-30', 2026, null]],
+              r: [[100, 10, 1, 'W', '100', '13.60', '', 1, 'Finals', 'V', 10, null], [105, 12, 1, 'W', '100', '13.50', '', 3, 'Finals', 'V', 10, 1], [106, 12, 1, 'W', 'LJ', '15-4', '', 5, 'Finals', 'V', 10, 1], [102, 11, 1, 'W', '100', '13.95', '', 1, 'Finals', 'JV', 9, null], [103, 11, 1, 'W', '200', '28.60', '', 2, 'Finals', 'JV', 9, null],
+                  [101, 10, 2, 'M', '100', '12.00', '', 2, 'Finals', 'JV', 11, null], [104, 11, 2, 'M', '400', '55.9', '', 3, 'Finals', 'JV', 10, null]] };
+            const snap = o => { const docs = Object.keys(o).map(id => ({ id, data: () => o[id] })); return { docs, size: docs.length, empty: !docs.length, forEach: f => docs.forEach(f), metadata: { fromCache: false, hasPendingWrites: false } }; };
+            const COL = { athletes: ATH, results: RES, attendance: ATT };
+            const col = c => { const r = { limit: () => r, onSnapshot: cb => { setTimeout(() => cb(snap(COL[c] || {})), 0); return () => {}; }, get: async () => snap(COL[c] || {}), add: async () => ({ id: 'x' }) }; return r; };
+            const db = { collection: col, doc: () => ({ onSnapshot: cb => { setTimeout(() => cb({ exists: false, data: () => null, metadata: { fromCache: false } }), 0); return () => {}; }, set: async () => {}, update: async () => {}, get: async () => ({ exists: false }) }) };
+            window.claude = { use: async k => k === 'db' ? db : null };
+            const me = role === 'coach' ? { id: 'c1', username: 'Coach Test', role: 'coach', athlete: false, groups: [], isHead: true } : { id: 'a1', username: 'Mia Testa', role: 'athlete', athlete: true, groups: [] };
+            const CLR = { a1: { ok: false, cl: false, s: 'Incomplete Application', x: '' }, a2: { ok: true, cl: true, s: 'Cleared', x: '' }, a4: { ok: false, cl: true, s: 'Physical Expired;Cleared', x: '2026-11-30' }, a6: { ok: true, cl: true, s: 'Cleared', x: '' } };
+            window.JAG = { me, ready: Promise.resolve(), history: async () => HXD, pointsPast: async () => [[2026, 1, 'V', 22], [2026, 1, 'JV', 13], [2025, 1, 'JV', 8]], coachNames: async () => [],
+              myRoll: async () => Object.keys(ATT).map(d => ({ day: d, kind: 'practice', mark: ATT[d].marks.a1 })), clearOf: async id => CLR[id] || null,
+              attention: async () => ({ clear: CLR, pending: [{ n: 'Pat Waiting', at: new Date().toISOString() }, { n: 'Chris Alsowaiting', at: new Date().toISOString() }] }) };
+          }
+          (async () => {
+            const b = await chromium.launch({ channel: 'chrome' });
+            let bad = 0; const note = (ok, m) => { if (!ok) bad++; console.log((ok ? 'PASS ' : 'FAIL ') + m); };
+            for (const [name, w, h] of [['phone', 390, 844], ['computer', 1440, 900]]) {
+              for (const role of ['coach', 'athlete']) {
+                const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: name === 'phone' ? 2 : 1 });
+                const errs = []; p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+                await p.route(/supabase\.co|sw\.js|version\.json|app\/jaguars-(db|data|chat|push|video)\.js/, r => r.abort());
+                await p.addInitScript(mock, role);
+                const open = async hash => { await p.goto('http://localhost:8080/index.html#' + hash); await p.waitForTimeout(1500); await p.evaluate(() => { document.querySelectorAll('#jag-login').forEach(e => e.remove()); }); };
+                const shot = async n => { await p.waitForTimeout(250); await p.screenshot({ path: OUT + name + '-' + role + '-' + n + '.png', fullPage: true }); };
+                const tabs = sel => p.evaluate(s => [...document.querySelectorAll(s + ' .pgnav a')].filter(a => getComputedStyle(a).display !== 'none').map(a => a.textContent + (a.getAttribute('aria-current') ? '*' : '')), sel);
+                const cards = sel => p.evaluate(s => [...document.querySelectorAll(s + ' :is(section.card, details.card)')].filter(c => c.offsetParent !== null).map(c => (c.querySelector('h3') || {}).textContent || (c.querySelector('.who') ? 'who' : c.id || '?')), sel);
+                const fits = sel => p.evaluate(s => { const n = document.querySelector(s + ' .pgnav'); if (!n) return null; const r = n.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), h: Math.round(r.height), page: document.documentElement.clientWidth, sideScroll: document.documentElement.scrollWidth > document.documentElement.clientWidth, cut: [...n.querySelectorAll('a')].some(a => a.scrollWidth > a.clientWidth + 1) }; }, sel);
+                const tap = (sel, t) => p.locator(sel + ' .pgnav a', { hasText: t }).click();
+                if (role === 'coach') {
+                  await open('ath-a1'); const sel = '#v-athlete';
+                  note((await tabs(sel)).join() === 'Marks*,Season,History,Account', name + ' coach athlete page tabs ' + (await tabs(sel)).join());
+                  const f = await fits(sel); note(f && f.left >= 0 && f.right <= f.page && !f.sideScroll && !f.cut, name + ' tabs fit the screen ' + JSON.stringify(f));
+                  console.log(name + ' coach Marks: ' + (await cards(sel)).join(', ')); await shot('athlete-1-marks');
+                  for (const t of ['Season', 'History', 'Account']) { await tap(sel, t); console.log(name + ' coach ' + t + ': ' + (await cards(sel)).join(', ')); await shot('athlete-' + (['Season', 'History', 'Account'].indexOf(t) + 2) + '-' + t.toLowerCase()); }
+                  await open('ath-a3'); console.log(name + ' coach, athlete with no history: ' + (await tabs(sel)).join()); await shot('athlete-5-no-history');
+                  await open('coach'); await p.waitForTimeout(500);
+                  const sums = await p.evaluate(() => [...document.querySelectorAll('#na-card details.nafold > summary')].map(s => s.textContent));
+                  note(sums.join('|') === 'Not cleared · 4|Missed practice · 3|Pending accounts · 2', name + ' Needs attention lines ' + sums.join('|'));
+                  await shot('coach-1-closed');
+                  await p.locator('#na-card details[data-nak="clr"] > summary').click(); await p.locator('#na-card details[data-nak="mis"] > summary').click(); await p.locator('#na-card details[data-nak="pen"] > summary').click();
+                  await p.locator('#na-card').scrollIntoViewIfNeeded(); await shot('coach-2-open');
+                  await p.locator('#na-card details[data-nak="clr"] a').first().click(); await p.waitForTimeout(400);
+                  note(await p.evaluate(() => location.hash === '#ath-a1' && !document.querySelector('#v-athlete').hidden), name + ' a name opens the athlete page');
+                } else {
+                  await open('me'); const sel = '#v-me';
+                  note((await tabs(sel)).join() === 'Marks*,Season,History', name + ' Me tabs ' + (await tabs(sel)).join());
+                  const f = await fits(sel); note(f && f.left >= 0 && f.right <= f.page && !f.sideScroll && !f.cut, name + ' Me tabs fit the screen ' + JSON.stringify(f));
+                  console.log(name + ' Me Marks: ' + (await cards(sel)).join(', ')); await shot('me-1-marks');
+                  await tap(sel, 'Season'); console.log(name + ' Me Season: ' + (await cards(sel)).join(', ')); await shot('me-2-season');
+                  await tap(sel, 'History'); console.log(name + ' Me History: ' + (await cards(sel)).join(', ')); await shot('me-3-history');
+                  await open('tm-a2'); console.log(name + ' teammate: ' + (await tabs('#v-mate')).join() + ' / ' + (await cards('#v-mate')).join(', ')); await shot('mate-1-marks');
+                  await tap('#v-mate', 'Season'); await shot('mate-2-season');
+                }
+                note(!errs.length, name + ' ' + role + ' no page errors ' + errs.slice(0, 3).join(' | '));
+                await p.close();
+              }
+            }
+            await b.close();
+            console.log(bad ? bad + ' CHECKS FAILED' : 'ALL CHECKS PASSED');
+          })().catch(e => { console.log('CHECK SCRIPT ERROR ' + (e && e.stack || e)); });
+          JS
+          node /tmp/t/check.js || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: profile-tabs-shots
+          path: shots/
