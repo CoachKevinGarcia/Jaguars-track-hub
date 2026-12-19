@@ -665,6 +665,15 @@
     await J.postAnnouncement(body, end.toISOString(), false);
   };
 
+  /* ===================== dual meet points from past seasons (signed-in team only) ===================== */
+  JAG.pointsPast = async () => {
+    if (!JAG.me) return [];
+    const J = await LIB;
+    const { data, error } = await J.sb.rpc("points_past");
+    if (error) throw error;
+    return data || [];
+  };
+
   /* ===================== the athlete profile: own attendance, and one athlete's clearance for coaches ===================== */
   // A signed-in athlete's own roll marks, one row per day. The database function hands back only the caller's own.
   JAG.myRoll = async () => {

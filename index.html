@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-18.5";
+window.JAG_BUILD = "2026-12-19.1";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1110,7 +1110,7 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
 </div>
 
 <nav id="nav" aria-label="Main"></nav>
-<script src="app/jaguars-db.js?v=20"></script>
+<script src="app/jaguars-db.js?v=21"></script>
 <script type="module" src="app/jaguars-chat.js?v=11"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1843,12 +1843,12 @@ function renderRanks(){
     const cur = {}; Object.keys(POINTS).forEach(k => { cur[k] = {}; });
     Object.keys(S.pts).forEach(id => ((S.pts[id] || {}).rows || []).forEach(r => { if (cur[r.squad] && r.n) cur[r.squad][r.n] = (cur[r.squad][r.n] || 0) + (+r.p || 0); }));
     const has = Object.keys(cur).some(k => Object.keys(cur[k]).length); if (rkSeason == null) rkSeason = has ? "now" : "last";
-    const sqL = k => rkSeason === "last" ? (POINTS[k] || []) : Object.keys(cur[k] || {}).map(n => [n, cur[k][n]]).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
+    const sqL = k => rkSeason === "last" ? ptsLast(k) : Object.keys(cur[k] || {}).map(n => [n, cur[k][n]]).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
     const sqB = rkSquad.replace(/^Girls/, "Boys"); rkSq = sxAuto(rkH, /^Girls/.test(rkSquad) ? "W" : "M", "q|" + rkSeason + "|" + rkSquad, () => sqL(rkSquad).length > 0, () => sqL(sqB).length > 0) === "M" ? sqB : rkSquad;
     const list = sqL(rkSq);
     h = '<nav class="seg"><a href="#" data-season="now"' + (rkSeason === "now" ? ' aria-current="page"' : '') + '>This season</a><a href="#" data-season="last"' + (rkSeason === "last" ? ' aria-current="page"' : '') + '>Last season</a></nav>' +
       '<nav class="seg wrapseg">' + Object.keys(POINTS).map(k => '<a href="#" data-squad="' + k + '" style="flex:1 0 45%"' + (k === rkSq ? ' aria-current="page"' : '') + '>' + k + '</a>').join("") + '</nav><section class="card"><h3>Dual meet points</h3><p class="lede">5, 3 and 1 for first, second and third at dual meets. Invitationals don\'t count.</p>' +
-      (list.map((r, i) => '<div class="rank' + (a && r[0] === a.n ? " me" : "") + '"' + tmGo(byName(r[0])) + '><span class="n">' + (i + 1) + '</span><span>' + esc(r[0]) + '</span><span class="m">' + r[1] + ' pts</span></div>').join("") || '<div class="status">No dual meets scored yet.</div>') + '</section>';
+      (list.map((r, i) => '<div class="rank' + (a && r[0] === a.n ? " me" : "") + '"' + (r[2] ? hxAL(r[2]) : tmGo(byName(r[0]))) + '><span class="n">' + (i + 1) + '</span><span>' + esc(r[0]) + '</span><span class="m">' + r[1] + ' pts</span></div>').join("") || '<div class="status">No dual meets scored yet.</div>') + '</section>';
   }
   el.innerHTML = h; $("#rk-sub").textContent = a ? "Your rows are highlighted" : "";
 }
@@ -1907,9 +1907,29 @@ function goalRows(a){ const g = inGrp("sprint")(a) ? sprintGroup(a) : null;
   return EVENTS.map(e => e[0]).concat(["SP", "DT"]).filter(e => best(a, e)).map(e => { let v = (a.goals && a.goals[e]) || ""; if (!v) { if (e === "100" && g != null) v = sprintGoal(a, g); else if (e === "LJ" || e === "TJ" || e === "HJ") v = jumpGoal(a, e); }
     return v ? {e, t: evN(e, a.s) || e, v: String(v)} : null; }).filter(Boolean); }
 function goalCard(a){ const L = goalRows(a); return L.length ? '<section class="card"><h3>Goals</h3><div class="tmday">' + L.map(r => '<div class="li"><span>' + esc(r.t) + '</span><span class="r"><b class="num">' + esc(r.v) + '</b>' + met(r.e, r.v) + '</span></div>').join("") + '</div></section>' : ""; }
-// Dual meet points this season, added up the way Ranks > Points does.
-function ptsOf(a){ const n = a.n.trim().toLowerCase(); let any = false, p = 0; Object.keys(S.pts).forEach(id => ((S.pts[id] || {}).rows || []).forEach(r => { if (!POINTS[r.squad] || !r.n) return; any = true; if (String(r.n).trim().toLowerCase() === n) p += +r.p || 0; })); return any ? p : null; }
-function ptsCard(a){ const p = ptsOf(a); return '<section class="card"><h3>Dual meet points</h3>' + (p == null ? '<div class="status">No dual meets scored yet.</div>' : '<div class="tmday"><div class="li"><span>This season</span><span class="r"><b class="num">' + p + ' pts</b></span></div></div>') + '</section>'; }
+// Dual meet points. This season is added up the way Ranks > Points does. Past seasons come from the database (points_past, signed-in team only):
+// one number per season and level (Varsity, JV) for each history athlete, so they follow the athlete's history profile.
+let PP = null, ppBusy = false, ppAt = 0;
+function ppGet(){ if (PP || ppBusy || Date.now() - ppAt < 60000 || !(window.JAG && JAG.me && JAG.pointsPast)) return; ppBusy = true;
+  JAG.pointsPast().then(L => { const o = {}; (L || []).forEach(r => { const y = o[r[1]] = o[r[1]] || {}, q = y[r[0]] = y[r[0]] || {}; q[r[2]] = (q[r[2]] || 0) + (+r[3] || 0); }); PP = o; ppBusy = false; hxRe(); }, () => { ppAt = Date.now(); ppBusy = false; }); }
+const ptsSum = q => (q.V || 0) + (q.JV || 0), ptsSub = q => { const L = ["V", "JV"].filter(k => q[k] != null); return L.length > 1 ? L.map(k => LVN[k] + " " + q[k]).join(" · ") : L.length ? LVN[L[0]] : ""; };
+function ptsNow(a){ const n = a.n.trim().toLowerCase(), q = {}; let any = false; Object.keys(S.pts).forEach(id => ((S.pts[id] || {}).rows || []).forEach(r => { if (!POINTS[r.squad] || !r.n) return; any = true; if (String(r.n).trim().toLowerCase() === n) { const k = /JV$/.test(r.squad) ? "JV" : "V"; q[k] = (q[k] || 0) + (+r.p || 0); } })); return any ? q : null; }
+function ptsOf(a){ const q = ptsNow(a); return q ? ptsSum(q) : null; }
+function ptsPast(h){ ppGet(); const o = (h && PP && PP[h.id]) || {}; return Object.keys(o).map(Number).sort((x, y) => y - x).map(y => ({y, q: o[y], p: ptsSum(o[y])})); }
+// The card's rows: this season, then one row per past season (newest first), then the total of them all.
+function ptsRows(a, h){ const now = a ? ptsNow(a) : null, L = ptsPast(h), out = [];
+  if (now) out.push({t: "This season", sub: ptsSub(now), p: ptsSum(now)});
+  L.forEach(x => out.push({t: String(x.y), sub: ptsSub(x.q), p: x.p}));
+  if (L.length) out.push({t: "Career total", sub: "", p: out.reduce((n, r) => n + r.p, 0)});
+  return out; }
+const ptsLi = r => '<div class="li"><span>' + r.t + (r.sub ? '<small>' + r.sub + '</small>' : '') + '</span><span class="r"><b class="num">' + r.p + ' pts</b></span></div>';
+function ptsCard(a){ const L = ptsRows(a, hxOf(a)); return '<section class="card"><h3>Dual meet points</h3>' + (L.length ? '<div class="tmday">' + L.map(ptsLi).join("") + '</div>' : '<div class="status">No dual meets scored yet.</div>') + '</section>'; }
+// The same card on a history profile (someone who is not on the roster now, like a graduate): past seasons and their total. Signed-in team only.
+function hxPtsCard(h){ if (hxGuest()) return ""; const L = ptsRows(null, h); return L.length ? '<section class="card"><h3>Dual meet points</h3><div class="tmday">' + L.map(ptsLi).join("") + '</div></section>' : ""; }
+// Ranks > Points > Last season: last season's totals for one squad, under the roster's spelling when the athlete is still on the team.
+function ptsLast(k){ ppGet(); if (!HX) hxGet(); if (!PP || !HX) return []; const y = seasonNow() - 1, s = /^Girls/.test(k) ? "W" : "M", lv = /JV$/.test(k) ? "JV" : "V", out = [];
+  Object.keys(PP).forEach(id => { const h = HX.A[id], p = h && h.s === s && PP[id][y] ? PP[id][y][lv] : null; if (p == null) return; const x = rosterOf(h); out.push([x ? x.n : h.n, p, h]); });
+  return out.sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])); }
 // Sign-up answers: what this athlete answered for practices and meets, newest first.
 function rsRows(a){ return CAL.map(ev => ({ev, x: (S.rsvp[ev.id] || {})[a.id]})).filter(o => o.x && WORDS[o.ev.kind] && WORDS[o.ev.kind][o.x.a]).sort((p, q) => String(q.ev.d).localeCompare(String(p.ev.d))); }
 function rsCard(a){ const L = rsRows(a); return L.length ? '<section class="card"><h3>Sign-up answers</h3><div class="tmday">' + L.slice(0, 8).map(o => '<div class="li"><span>' + pfD(parseD(o.ev.d)) + " · " + esc(o.ev.title) + (o.x.why ? '<small>' + esc(o.x.why) + '</small>' : '') + '</span><span class="r"><b>' + WORDS[o.ev.kind][o.x.a] + '</b></span></div>').join("") + '</div></section>' : ""; }
@@ -1942,9 +1962,9 @@ function recOf(a){ const X = S.recs[a.s === "W" ? "girls" : "boys"], nm = a.n.tr
   ((X && X.events) || []).forEach(E => { const L = recFld(E) ? E.rows || [] : E.a && E.a.length ? E.a : E.rows || [], i = L.findIndex(mine); if (i >= 0 && i < 10) out.push({E, r: L[i], p: i + 1}); });
   return out; }
 // The same rows for the profile search (app/jaguars-setup.js), so Search finds everything the profile shows.
-function profMore(a){ const out = [], A = attMine(a), p = ptsOf(a);
+function profMore(a){ const out = [], A = attMine(a);
   goalRows(a).forEach(r => out.push({c: "Goals", hay: "goal goals " + r.t + " " + r.e, t: r.t, sub: "", v: esc(r.v) + met(r.e, r.v)}));
-  if (p != null) out.push({c: "Dual meet points", hay: "dual meet points pts this season", t: "This season", sub: "", v: p + " pts"});
+  ptsRows(a, hxOf(a)).forEach(r => out.push({c: "Dual meet points", hay: "dual meet points pts " + r.t + " " + r.sub, t: r.t, sub: r.sub, v: r.p + " pts"}));
   rsRows(a).forEach(o => out.push({c: "Sign-up answers", hay: "sign up signup answers " + o.ev.kind + " " + o.ev.title + " " + pfD(parseD(o.ev.d)) + " " + WORDS[o.ev.kind][o.x.a] + " " + (o.x.why || ""), t: o.ev.title, sub: pfD(parseD(o.ev.d)) + (o.x.why ? " · " + o.x.why : ""), v: WORDS[o.ev.kind][o.x.a]}));
   attDays(a, A).forEach(d => out.push({c: "Attendance", hay: "attendance roll " + pfD(parseD(d)) + " " + (ATTN[A[d].marks[a.id]] || ""), t: pfD(parseD(d)), sub: (A[d].times && A[d].times[a.id]) || "", v: ATTN[A[d].marks[a.id]] || ""}));
   recOf(a).forEach(o => out.push({c: "Records", hay: "record records school top " + o.E.t + " " + o.r.y + " " + (o.r.mt || ""), t: o.p + ". " + o.E.t, sub: o.r.y + (o.r.mt ? " · " + o.r.mt : ""), v: esc(o.r.m) + (recFld(o.E) ? met("LJ", o.r.m) : "")}));
@@ -2089,7 +2109,7 @@ document.addEventListener("click", e => { const b = e.target.closest && e.target
   const L = [...b.closest(".card").querySelectorAll("details.hxyr")], open = !L.every(x => x.open); L.forEach(x => { x.open = open; }); });
 function hxAthPage(id){ const a = HX && HX.A[id]; if (!a) return HX ? '<div class="status">Not found</div>' : hxWait();
   const cls = a.go != null ? 12 - a.go : a.cls;
-  return '<section class="card hxsh"><div class="who"><div class="av">' + esc(a.n.split(" ").map(x => x[0]).join("").slice(0, 2)) + '</div><div><b>' + esc(a.n) + '</b><span>' + [a.s === "W" ? "Girls" : "Boys", cls ? "Class of " + cls : ""].filter(Boolean).join(" · ") + '</span></div></div>' + hxShareBtn(a) + '</section>' + hxAthBody(a); }
+  return '<section class="card hxsh"><div class="who"><div class="av">' + esc(a.n.split(" ").map(x => x[0]).join("").slice(0, 2)) + '</div><div><b>' + esc(a.n) + '</b><span>' + [a.s === "W" ? "Girls" : "Boys", cls ? "Class of " + cls : ""].filter(Boolean).join(" · ") + '</span></div></div>' + hxShareBtn(a) + '</section>' + hxPtsCard(a) + hxAthBody(a); }
 const hxShareBtn = a => '<button type="button" class="btn ghost small" data-hxshare="' + a.id + '">Share</button>';
 document.addEventListener("click", async e => { const b = e.target.closest && e.target.closest("[data-hxshare]"); if (!b) return; e.preventDefault(); e.stopPropagation();
   const a = HX && HX.A[+b.dataset.hxshare]; if (!a) return; const url = location.origin + location.pathname + "#hx-a" + a.id;
@@ -2150,12 +2170,12 @@ let subFlash = "";
 function renderMe(){
   const el = $("#me-body"), a = me(); if (!a) { el.innerHTML = ""; return; }
   const hg = homeGroup(a), evs = RKEV.concat(["30", "F10", "F30", "SLJ"]).filter(e => best(a, e));
-  const pts = Object.values(POINTS).flat().find(r => r[0] === a.n), prs = evs.filter(e => { const im = improve(a, e); return im && im.p > 0; }).length;
+  const prs = evs.filter(e => { const im = improve(a, e); return im && im.p > 0; }).length;
   const bestImp = evs.map(e => improve(a, e)).filter(Boolean).sort((p, q) => q.p - p.p)[0];
-  if (!HX) hxGet(); const hxa = hxOf(a);
+  if (!HX) hxGet(); const hxa = hxOf(a), pts = ptsPast(hxa).find(x => x.y === seasonNow() - 1);
   let h = (ATHU() ? acctBar() : '<div class="mockbar">You\'re viewing the app as this athlete. <button class="btn ghost small" type="button" data-vaoff="1">Back to coach view</button></div>') +
     '<section class="card">' + (hxa ? '<div class="hxsh">' : '') + '<div class="who"><div class="av">' + esc(a.n.split(" ").map(x => x[0]).join("").slice(0, 2)) + '</div><div><b>' + esc(a.n) + '</b><span>Grade ' + esc(a.gr) + " · " + G[hg].name + " · " + G[hg].lead + '</span></div></div>' + (hxa ? hxShareBtn(hxa) + '</div>' : '') +
-    '<div class="stat3" style="margin-top:14px"><div><b>' + prs + '</b><span>New PRs</span></div><div><b>' + (bestImp && bestImp.p > 0 ? "+" + (bestImp.p * 100).toFixed(1) + "%" : "–") + '</b><span>Improved</span></div><div><b>' + (pts ? pts[1] : 0) + '</b><span>Points last season</span></div></div></section>' + (window.JSU ? '<div class="gfull">' + JSU.findBtn(a.id) + '</div>' : '');
+    '<div class="stat3" style="margin-top:14px"><div><b>' + prs + '</b><span>New PRs</span></div><div><b>' + (bestImp && bestImp.p > 0 ? "+" + (bestImp.p * 100).toFixed(1) + "%" : "–") + '</b><span>Improved</span></div><div><b>' + (pts ? pts.p : 0) + '</b><span>Points last season</span></div></div></section>' + (window.JSU ? '<div class="gfull">' + JSU.findBtn(a.id) + '</div>' : '');
   h += '<section class="card"><h3>My marks</h3>' + (evs.length ? '<div class="scroll"><table class="wide num fit"><thead><tr><th class="rkc">Rank</th><th>Event</th><th>Last season</th><th>PR</th><th>This season</th></tr></thead><tbody>' + evs.map(e => { const sb = bestLog(a, e), im = improve(a, e); return '<tr><td class="rkc">' + rankOf(a, e) + '</td><td>' + esc(evN(e, a.s)) + '</td><td>' + esc((a.ls || {})[e] || "") + met(e, (a.ls || {})[e]) + '</td><td>' + esc(best(a, e).d) + met(e, best(a, e).d) + '</td><td>' + (sb ? esc(sb.d) + met(e, sb.d) + (im && im.p > 0 ? ' <span class="chip">PR</span>' : '') : "") + '</td></tr>'; }).join("") + '</tbody></table></div>' : '<div class="status">No marks yet.</div>') + '</section>';
   h += goalCard(a); if (window.JSU) h += JSU.card(a.id);
   if (window.JAG_SUBMIT) h += '<section class="card"><h3>Submit a time or mark</h3><p class="lede">It shows on the rankings once a coach approves it.</p><form class="form" id="sub-form" autocomplete="off"><div class="two"><label>Event<select id="sub-ev">' + EVENTS.map(e => '<option value="' + e[0] + '">' + evN(e[0], a.s) + '</option>').join("") + '</select></label><label>Date<input type="date" id="sub-date" value="' + iso(TODAY) + '"></label></div><label>Mark<input type="text" id="sub-mark" placeholder="12.84, 2:28.1 or 18-6.5"></label><label>Note for your coach (optional)<input type="text" id="sub-note"></label><button class="btn" type="submit">Submit for approval</button><div class="msg ok" id="sub-msg">' + esc(subFlash) + '</div></form></section>';
