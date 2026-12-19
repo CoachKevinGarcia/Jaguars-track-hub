@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-19.1";
+window.JAG_BUILD = "2026-12-19.2";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1842,11 +1842,13 @@ function renderRanks(){
   } else {
     const cur = {}; Object.keys(POINTS).forEach(k => { cur[k] = {}; });
     Object.keys(S.pts).forEach(id => ((S.pts[id] || {}).rows || []).forEach(r => { if (cur[r.squad] && r.n) cur[r.squad][r.n] = (cur[r.squad][r.n] || 0) + (+r.p || 0); }));
-    const has = Object.keys(cur).some(k => Object.keys(cur[k]).length); if (rkSeason == null) rkSeason = has ? "now" : "last";
-    const sqL = k => rkSeason === "last" ? ptsLast(k) : Object.keys(cur[k] || {}).map(n => [n, cur[k][n]]).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
-    const sqB = rkSquad.replace(/^Girls/, "Boys"); rkSq = sxAuto(rkH, /^Girls/.test(rkSquad) ? "W" : "M", "q|" + rkSeason + "|" + rkSquad, () => sqL(rkSquad).length > 0, () => sqL(sqB).length > 0) === "M" ? sqB : rkSquad;
+    // Season dropdown: this season first, then every past season that has points. Until one is picked it opens on this season when a dual meet is scored, else on the newest past season.
+    const has = Object.keys(cur).some(k => Object.keys(cur[k]).length), now = seasonNow(), past = ptsYears().filter(y => y !== now), yrs = [now].concat(past);
+    const yr = yrs.includes(rkSeason) ? rkSeason : has || !past.length ? now : past[0];
+    const sqL = k => yr !== now ? ptsSeason(k, yr) : Object.keys(cur[k] || {}).map(n => [n, cur[k][n]]).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
+    const sqB = rkSquad.replace(/^Girls/, "Boys"); rkSq = sxAuto(rkH, /^Girls/.test(rkSquad) ? "W" : "M", "q|" + yr + "|" + rkSquad, () => sqL(rkSquad).length > 0, () => sqL(sqB).length > 0) === "M" ? sqB : rkSquad;
     const list = sqL(rkSq);
-    h = '<nav class="seg"><a href="#" data-season="now"' + (rkSeason === "now" ? ' aria-current="page"' : '') + '>This season</a><a href="#" data-season="last"' + (rkSeason === "last" ? ' aria-current="page"' : '') + '>Last season</a></nav>' +
+    h = '<div class="form" style="margin-top:0"><label>Season<select id="pt-yr">' + yrs.map(y => '<option' + (y === yr ? " selected" : "") + '>' + y + '</option>').join("") + '</select></label></div>' +
       '<nav class="seg wrapseg">' + Object.keys(POINTS).map(k => '<a href="#" data-squad="' + k + '" style="flex:1 0 45%"' + (k === rkSq ? ' aria-current="page"' : '') + '>' + k + '</a>').join("") + '</nav><section class="card"><h3>Dual meet points</h3><p class="lede">5, 3 and 1 for first, second and third at dual meets. Invitationals don\'t count.</p>' +
       (list.map((r, i) => '<div class="rank' + (a && r[0] === a.n ? " me" : "") + '"' + (r[2] ? hxAL(r[2]) : tmGo(byName(r[0]))) + '><span class="n">' + (i + 1) + '</span><span>' + esc(r[0]) + '</span><span class="m">' + r[1] + ' pts</span></div>').join("") || '<div class="status">No dual meets scored yet.</div>') + '</section>';
   }
@@ -1926,8 +1928,9 @@ const ptsLi = r => '<div class="li"><span>' + r.t + (r.sub ? '<small>' + r.sub +
 function ptsCard(a){ const L = ptsRows(a, hxOf(a)); return '<section class="card"><h3>Dual meet points</h3>' + (L.length ? '<div class="tmday">' + L.map(ptsLi).join("") + '</div>' : '<div class="status">No dual meets scored yet.</div>') + '</section>'; }
 // The same card on a history profile (someone who is not on the roster now, like a graduate): past seasons and their total. Signed-in team only.
 function hxPtsCard(h){ if (hxGuest()) return ""; const L = ptsRows(null, h); return L.length ? '<section class="card"><h3>Dual meet points</h3><div class="tmday">' + L.map(ptsLi).join("") + '</div></section>' : ""; }
-// Ranks > Points > Last season: last season's totals for one squad, under the roster's spelling when the athlete is still on the team.
-function ptsLast(k){ ppGet(); if (!HX) hxGet(); if (!PP || !HX) return []; const y = seasonNow() - 1, s = /^Girls/.test(k) ? "W" : "M", lv = /JV$/.test(k) ? "JV" : "V", out = [];
+// Ranks > Points for a past season: that season's totals for one squad, under the roster's spelling when the athlete is still on the team.
+function ptsYears(){ ppGet(); const o = {}; if (PP) Object.keys(PP).forEach(id => Object.keys(PP[id]).forEach(y => { o[y] = 1; })); return Object.keys(o).map(Number).sort((x, y) => y - x); }
+function ptsSeason(k, y){ ppGet(); if (!HX) hxGet(); if (!PP || !HX) return []; const s = /^Girls/.test(k) ? "W" : "M", lv = /JV$/.test(k) ? "JV" : "V", out = [];
   Object.keys(PP).forEach(id => { const h = HX.A[id], p = h && h.s === s && PP[id][y] ? PP[id][y][lv] : null; if (p == null) return; const x = rosterOf(h); out.push([x ? x.n : h.n, p, h]); });
   return out.sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])); }
 // Sign-up answers: what this athlete answered for practices and meets, newest first.
@@ -1995,6 +1998,7 @@ document.addEventListener("change", async e => { const t = e.target;
   if (t.id === "tt-day") { tsDay = t.value; renderRanks(); return; }
   if (t.id === "tt-grp") { tsGrp = t.value; renderRanks(); return; }
   if (t.id === "rk-sel") { rkTab = +t.value; renderRanks(); return; }
+  if (t.id === "pt-yr") { rkSeason = +t.value; renderRanks(); return; }
   const aid = t.dataset && t.dataset.tsa; if (!aid || !DB || !tsOn()) return; const T = tsT(), sm = document.querySelector('[data-tsd="' + aid + '"]');
   const at = t.value.split(/[,;]/).map(x => x.trim()).filter(Boolean).map(x => tsParse(T.u, x));
   if (at.some(x => isNaN(x) || x < 0)) { if (sm) sm.textContent = "?"; return; }
@@ -2399,8 +2403,7 @@ document.addEventListener("click", async e => {
   const rk = t.closest("[data-rk]"); if (rk) { rkTab = +rk.dataset.rk; renderRanks(); return; }
   const sx = t.closest("[data-sex]"); if (sx) { e.preventDefault(); rkSex = sx.dataset.sex; rkH.hold = rkH.key; renderRanks(); return; }
   const rt = t.closest("[data-rtm]"); if (rt) { e.preventDefault(); recTm = rt.dataset.rtm; renderRanks(); return; }
-  const sn = t.closest("[data-season]"); if (sn) { e.preventDefault(); rkSeason = sn.dataset.season; renderRanks(); return; }
-  const sq = t.closest("[data-squad]"); if (sq) { e.preventDefault(); rkSquad = sq.dataset.squad; rkH.hold = "q|" + rkSeason + "|" + rkSquad; renderRanks(); return; }
+  const sq = t.closest("[data-squad]"); if (sq) { e.preventDefault(); rkSquad = sq.dataset.squad; const py = $("#pt-yr"); rkH.hold = "q|" + (py ? py.value : "") + "|" + rkSquad; renderRanks(); return; }
   if (ATHU() && t.closest("[data-vaon],[data-vaoff]")) return;
   if (t.closest("[data-vaon]")) { const id = $("#va-sel").value, a = id && getA(id); if (!a) return; viewAs = id; tdGroup = landGroup(a); rkSex = a.s; go("today"); return; }
   if (t.closest("[data-vaoff]")) { viewAs = null; go("coach"); return; }
