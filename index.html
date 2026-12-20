@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-20.1";
+window.JAG_BUILD = "2026-12-20.2";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1570,7 +1570,7 @@ const WB_OFF = ["2026-12-24", "2026-12-25", "2026-12-31", "2027-01-01"], inWB = 
 const CAL = [];
 (function(){
   for (let i = -7; i <= 0; i++) { const d = new Date(TODAY); d.setDate(d.getDate() + i); const w = d.getDay(), k = iso(d);
-    if (w >= 1 && w <= 5) CAL.push({id: "p" + k.replace(/-/g, ""), kind: "practice", d: k, title: "Practice", time: inWB(k) ? "" : "4:00-5:30 PM"}); }
+    if (w >= 1 && w <= 5) CAL.push({id: "p" + k.replace(/-/g, ""), kind: "practice", d: k, title: "Practice", time: inWB(k) ? "4:00-5:45 PM" : "4:00-5:30 PM"}); }
   MEETS.forEach(m => { if (m[3] === "key") return; const tm = (m[2].match(/\d+:\d\d [AP]M/) || [""])[0];
     CAL.push({id: "m" + m[0].replace(/-/g, "") + m[1].replace(/[^A-Za-z]/g, "").slice(0, 6), kind: "meet", cat: m[3], d: m[0], title: m[1], sub: m[2], time: tm || "Time TBD", place: (m[2].split(" · ").find(p => /\bHS\b/.test(p)) || (m[3] === "champ" ? m[2].split(" · ").slice(1).join(" · ") : "")), nosign: m[3] === "champ", fee: m[3] === "wq" ? "$12-$15 per athlete + waiver" : m[1] === "Winter Championship" ? "$25 per athlete + qualifying mark" : ""}); });
   CAL.sort((a, b) => a.d.localeCompare(b.d));
