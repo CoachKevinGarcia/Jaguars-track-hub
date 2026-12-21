@@ -1,0 +1,74 @@
+name: Check RSVP on the week list
+
+# Opens the app's own page in Chrome at phone width with made-up athletes and plans
+# (no sign-in, nothing sent anywhere), taps RSVP on a day, and prints the layout
+# and pictures into this log.
+on:
+  push:
+    paths: [".github/workflows/test-week-rsvp.yml"]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/t && cd /tmp/t && npm init -y >/dev/null && npm i playwright-core@1.49.1 >/dev/null
+          (cd "$GITHUB_WORKSPACE" && python3 -m http.server 8080 >/dev/null 2>&1 &)
+          sleep 2
+          cat > /tmp/t/check.js <<'JS'
+          const { chromium } = require('playwright-core');
+          function mock(a) {
+            const RD = Date, base = new RD(a.when).getTime(), t0 = RD.now();
+            class FD extends RD { constructor(...x){ if (x.length) super(...x); else super(base + (RD.now() - t0)); } static now(){ return base + (RD.now() - t0); } }
+            window.Date = FD;
+            const snap = o => { const docs = Object.keys(o).map(id => ({ id, data: () => o[id] })); return { docs, size: docs.length, empty: !docs.length, forEach: f => docs.forEach(f), metadata: { fromCache: false, hasPendingWrites: false } }; };
+            const RS = a.rsvp || {}, subs = [];
+            const COL = { athletes: { a1: { first: 'Mia', last: 'Testa', gender: 'Girls', grade: '11', groups: ['Sprints'], pr: {} }, a2: { first: 'Leo', last: 'Probe', gender: 'Boys', grade: '10', groups: ['Sprints'], pr: {} } }, plans: a.plans, rsvp: RS };
+            const col = c => { const r = { limit: () => r, onSnapshot: cb => { if (c === 'rsvp') subs.push(cb); setTimeout(() => cb(snap(COL[c] || {})), 0); return () => {}; }, get: async () => snap(COL[c] || {}), add: async () => ({ id: 'x' }) }; return r; };
+            const db = { collection: col, doc: p => ({ onSnapshot: cb => { setTimeout(() => cb({ exists: false, data: () => null, metadata: { fromCache: false } }), 0); return () => {}; }, set: async () => {}, update: async d => { if (p.indexOf('rsvp/') === 0) { const id = p.slice(5); RS[id] = { a: Object.assign({}, (RS[id] || {}).a, d.a) }; subs.forEach(cb => cb(snap(RS))); } }, get: async () => ({ exists: false }) }) };
+            window.claude = { use: async k => k === 'db' ? db : null };
+            window.JAG = { me: a.coach ? { id: 'c1', username: 'Coach Test', role: 'coach', athlete: false, groups: [], isHead: true } : { id: 'a1', username: 'mia', role: 'athlete', athlete: true, athleteId: 'a1', groups: ['sprint'] }, ready: Promise.resolve(), history: async () => ({ a: [], m: [], r: [] }), pointsPast: async () => [], coachNames: async () => [], myRoll: async () => [], clearOf: async () => null, attention: async () => ({ clear: {}, pending: [] }) };
+          }
+          const P = { 'sprint-2026-12-21': { rows: [ { days: 'Mon', k: '', v: '1\tWarm-up\n2\tBlock starts\n3\t4 x 150 m', hard: false }, { days: 'Tue', k: 'Easy + ramps', v: '1\tWarm-up\n2\tLift', hard: false } ] } };
+          (async () => {
+            const b = await chromium.launch({ channel: 'chrome' });
+            const open = async (when, plans, scheme, coach, rsvp) => { const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: scheme }); p.errs = []; p.on('pageerror', e => p.errs.push(String(e).slice(0, 200)));
+              await p.route(/supabase\.co|sw\.js|version\.json|app\/jaguars-(db|data|chat|push|video)\.js/, r => r.abort());
+              await p.addInitScript(mock, { when, plans, coach: !!coach, rsvp: rsvp || {} });
+              await p.goto('http://localhost:8080/index.html#today'); await p.waitForTimeout(1800);
+              await p.evaluate(() => { document.querySelectorAll('#jag-login').forEach(e => e.remove()); }); await p.waitForTimeout(300); return p; };
+            const shot = async (p, name, whole) => {
+              const m = await p.evaluate(() => { const box = document.querySelector('#td-body .tdr > .wkfold'); return [...box.querySelectorAll('.row.dayhd')].map(r => { const R = r.getBoundingClientRect(), k = [...r.children].map(c => { const q = c.getBoundingClientRect(); return [Math.round(q.left), Math.round(q.right), Math.round(q.height)]; }), c = r.querySelector('.wkrs'), q = c && c.getBoundingClientRect();
+                return r.textContent.replace(/\s+/g, ' ').slice(0, 44) + ' | row ' + Math.round(R.left) + '-' + Math.round(R.right) + ' h' + Math.round(R.height) + ' | cells ' + JSON.stringify(k) + ' | overflow ' + (r.scrollWidth > r.clientWidth + 1) + (c ? ' | chip ' + c.tagName + ' ' + Math.round(q.left) + '-' + Math.round(q.right) + ' ' + Math.round(q.width) + 'x' + Math.round(q.height) + ' bg ' + getComputedStyle(c).backgroundColor + ' fg ' + getComputedStyle(c).color : ''); }); });
+              console.log('== ' + name + ' (page side scroll: ' + (await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)) + ', errors: ' + p.errs.length + ' ' + p.errs.join(' / ') + ')'); m.forEach(x => console.log('   ' + x));
+              const wb = await p.evaluate(() => { const c = document.querySelector('.wkrsbox'); if (!c) return ''; const q = c.getBoundingClientRect(), k = c.firstElementChild.getBoundingClientRect(); return 'card ' + Math.round(k.left) + '-' + Math.round(k.right) + ' h' + Math.round(k.height) + ' | buttons ' + [...c.querySelectorAll('.btn')].map(x => { const r = x.getBoundingClientRect(); return x.textContent + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + (x.scrollWidth > x.clientWidth + 1 ? ' CUT' : ''); }).join(', '); }); if (wb) console.log('   ' + wb);
+              const c = await p.evaluate(whole => { const R = [whole ? document.querySelector('#td-body') : document.querySelector('#td-body .tdr > .wkfold')].map(e => e.getBoundingClientRect()), top = R[0].top + scrollY - 8, bot = R[0].bottom + scrollY + 8; return { x: 0, y: top, width: 390, height: Math.min(bot - top, 1500) }; }, !!whole);
+              const buf = await p.screenshot({ type: 'jpeg', quality: 55, fullPage: true, clip: c });
+              console.log('PIC-BEGIN ' + name); console.log(buf.toString('base64').replace(/(.{120})/g, '$1\n')); console.log('PIC-END ' + name); };
+            // 1. athlete, Monday 10 AM, plan posted for Mon and Tue
+            let p = await open('2026-12-21T10:00:00', P, 'light');
+            await shot(p, 'athlete-start-light', true);
+            await p.click('[data-wkrs="p20261222"]'); await p.waitForTimeout(300); await shot(p, 'athlete-tue-open-light');
+            await p.click('.wkrsbox [data-rsvp="going"]'); await p.waitForTimeout(200); await p.click('.wkrsbox [data-rsconfirm]'); await p.waitForTimeout(300);
+            await p.click('[data-wkrs="p20261223"]'); await p.waitForTimeout(200); await p.click('.wkrsbox [data-rsvp="out"]'); await p.waitForTimeout(200); await shot(p, 'athlete-wed-reason-light');
+            await p.fill('.wkrsbox .rs-why', 'Family trip'); await p.click('.wkrsbox form button[type=submit]'); await p.waitForTimeout(300); await shot(p, 'athlete-answered-light');
+            await p.click('[data-wkrs="p20261222"]'); await p.waitForTimeout(300); await shot(p, 'athlete-tue-change-light');
+            const y0 = await p.evaluate(() => scrollY); await p.click('[data-wkrs="p20261221"]'); await p.waitForTimeout(900); console.log('today chip: scroll ' + y0 + ' -> ' + (await p.evaluate(() => scrollY)) + ', top card top ' + (await p.evaluate(() => Math.round(document.querySelector('#td-body .tdc .card.rsv').getBoundingClientRect().top))) + ', card still open in list: ' + (await p.evaluate(() => !!document.querySelector('.wkrsbox'))));
+            await p.close();
+            // 2. the same answers in dark mode, with a late answer on Monday
+            p = await open('2026-12-21T10:00:00', P, 'dark', false, { p20261221: { a: { a1: { a: 'late', why: '4:30' } } }, p20261222: { a: { a1: { a: 'going', why: '' } } } });
+            await p.click('[data-wkrs="p20261223"]'); await p.waitForTimeout(300); await shot(p, 'athlete-dark');
+            await p.close();
+            // 3. athlete, Sunday, nothing posted
+            p = await open('2026-12-20T16:30:00', {}, 'light'); await shot(p, 'athlete-blank-light'); await p.close();
+            // 4. coach, Monday
+            p = await open('2026-12-21T10:00:00', P, 'light', true, { p20261222: { a: { a1: { a: 'going', why: '' }, a2: { a: 'out', why: 'sick' } } } }); await shot(p, 'coach-light'); await p.close();
+            p = await open('2026-12-21T10:00:00', P, 'dark', true, { p20261222: { a: { a1: { a: 'going', why: '' } } } }); await shot(p, 'coach-dark'); await p.close();
+            await b.close();
+          })().catch(e => { console.log('TEST ERROR ' + e); process.exit(1); });
+          JS
+          node /tmp/t/check.js
