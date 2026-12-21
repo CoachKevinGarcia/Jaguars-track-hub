@@ -81,7 +81,7 @@ jobs:
               const m = await p.evaluate(() => [...document.querySelectorAll('#td-body .wkfold .row.dayhd')].map(r => { const R = r.getBoundingClientRect(), k = [...r.children].map(c => { const q = c.getBoundingClientRect(); return [Math.round(q.left), Math.round(q.right), Math.round(q.height)]; }); const nm = r.querySelector('.nm');
                 return r.textContent.replace(/\s+/g, ' ').slice(0, 40) + ' | row ' + Math.round(R.left) + '-' + Math.round(R.right) + ' h' + Math.round(R.height) + ' | cells ' + JSON.stringify(k) + ' | overflow ' + (r.scrollWidth > r.clientWidth + 1) + ' | nm color ' + getComputedStyle(nm).color; }));
               console.log('== ' + name + ' (page side scroll: ' + (await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)) + ', errors: ' + errs.length + ')'); m.forEach(x => console.log('   ' + x));
-              const el = await p.$('#td-body .tdr'); const buf = await el.screenshot({ type: 'jpeg', quality: 55 });
+              const c = await p.evaluate(() => { const q = document.querySelector('#td-body .tdr').getBoundingClientRect(); return { x: Math.max(0, q.left + scrollX - 8), y: q.top + scrollY - 8, width: Math.min(390, q.width + 16), height: Math.min(q.height + 16, 1500) }; }); const buf = await p.screenshot({ type: 'jpeg', quality: 55, fullPage: true, clip: c });
               console.log('PIC-BEGIN ' + name); console.log(buf.toString('base64').replace(/(.{120})/g, '$1\n')); console.log('PIC-END ' + name);
               await p.close();
             }
