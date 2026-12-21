@@ -2,7 +2,7 @@ name: Check RSVP on the week list
 
 # Opens the app's own page in Chrome at phone width with made-up athletes and plans
 # (no sign-in, nothing sent anywhere), taps RSVP on a day, and prints the layout
-# and pictures into this log. (second look)
+# and pictures into this log. (third look)
 on:
   push:
     paths: [".github/workflows/test-week-rsvp.yml"]
