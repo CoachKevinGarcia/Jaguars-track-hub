@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-21.3";
+window.JAG_BUILD = "2026-12-21.4";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -339,6 +339,14 @@ window.JAG_BUILD = "2026-12-21.3";
 #hub .row.dayhd .dy{font-family:var(--display);font-weight:700;font-size:18px;letter-spacing:.06em;line-height:1.15;text-transform:uppercase;white-space:nowrap;color:var(--ink)}
 #hub .row.dayhd .dy small.dt{font-size:.62em;font-weight:600;margin-left:7px;color:var(--ink)}
 #hub .row.dayhd .nm{font-family:var(--display);font-weight:700;font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink);text-align:center;min-width:0}
+#hub .row.dayhd .dy .wkrs{display:table;margin:6px 0 0;font-family:var(--display);font-weight:600;font-size:12px;line-height:1.3;letter-spacing:.08em;text-transform:uppercase;text-decoration:none;white-space:nowrap;border:1px solid var(--navy);border-radius:6px;padding:3px 9px;background:var(--navy);color:#fff;cursor:pointer;-webkit-appearance:none;appearance:none}
+#hub .row.dayhd .dy a.wkrs,#hub .row.dayhd .dy .wkrs.said{background:transparent;border-color:var(--line);color:var(--muted)}
+#hub .row.dayhd .dy .wkrs.s-going{background:#2e8b57;border-color:#2e8b57;color:#fff}
+#hub .row.dayhd .dy .wkrs.s-late{background:#d0701c;border-color:#d0701c;color:#fff}
+#hub .row.dayhd .dy span.wkrs{cursor:default}
+#hub .wkrsbox{margin:0 0 10px}
+#hub .wkrsbox > .card.rsv{margin:0}
+#hub .wkrsbox .rs-head.daycard b{font-size:18px}
 #hub .row.dayhd .nm.nop{color:#BF3A2E}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) #hub .row.dayhd .nm.nop{color:#EC6A5E}}
 :root[data-theme="dark"] #hub .row.dayhd .nm.nop{color:#EC6A5E}
@@ -1572,7 +1580,8 @@ function seasonStrip(togo){
 const WB_OFF = ["2026-12-24", "2026-12-25", "2026-12-31", "2027-01-01"], inWB = d => d >= "2026-12-21" && d <= "2027-01-09", pTime = d => d < "2026-12-21" ? "4:00-5:30 PM" : "4:00-5:45 PM";
 const CAL = [];
 (function(){
-  for (let i = -7; i <= 0; i++) { const d = new Date(TODAY); d.setDate(d.getDate() + i); const w = d.getDay(), k = iso(d);
+  const fri = mondayOf(TODAY); fri.setDate(fri.getDate() + 4);
+  for (let i = -7; i <= Math.max(0, Math.round((fri - TODAY) / 86400000)); i++) { const d = new Date(TODAY); d.setDate(d.getDate() + i); const w = d.getDay(), k = iso(d);
     if (w >= 1 && w <= 5) CAL.push({id: "p" + k.replace(/-/g, ""), kind: "practice", d: k, title: "Practice", time: pTime(k)}); }
   MEETS.forEach(m => { if (m[3] === "key") return; const tm = (m[2].match(/\d+:\d\d [AP]M/) || [""])[0];
     CAL.push({id: "m" + m[0].replace(/-/g, "") + m[1].replace(/[^A-Za-z]/g, "").slice(0, 6), kind: "meet", cat: m[3], d: m[0], title: m[1], sub: m[2], time: tm || "Time TBD", place: (m[2].split(" · ").find(p => /\bHS\b/.test(p)) || (m[3] === "champ" ? m[2].split(" · ").slice(1).join(" · ") : "")), nosign: m[3] === "champ", fee: m[3] === "wq" ? "$12-$15 per athlete + waiver" : m[1] === "Winter Championship" ? "$25 per athlete + qualifying mark" : ""}); });
@@ -1591,13 +1600,21 @@ const lockTxt = ev => { const d = lockAt(ev); return DOW[d.getDay()] + ", " + fm
 const daysLeft = ev => { const ms = lockAt(ev) - new Date(); if (ms <= 0) return ""; const n = Math.floor(ms / 86400000); return n >= 1 ? n + (n === 1 ? " day left" : " days left") : "closes today"; };
 const DOWF = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 const WORDS = {practice: {q: "Are you coming?", going: "Going", late: "Late", out: "Can't make it"}, meet: {q: "Are you available?", going: "Available", late: "Arriving late", out: "Not available"}};
-const isOpen = ev => ev.kind === "practice" ? ev.d === iso(TODAY) && !isOff(ev) : parseD(ev.d) >= TODAY;
+const isOpen = ev => ev.kind === "practice" ? ev.d >= iso(TODAY) && !isOff(ev) : parseD(ev.d) >= TODAY;
 const openEvs = () => { const out = CAL.filter(e => e.kind === "practice" && e.d === iso(TODAY)), nm = CAL.find(e => e.kind === "meet" && parseD(e.d) >= TODAY && !isLocked(e)); if (nm) out.push(nm); return out; };
 function tally(ev, grp){ const o = {going: [], late: [], out: [], none: []}, r = S.rsvp[ev.id] || {};
   actives(a => !grp || inGrp(grp)(a)).forEach(a => { const x = r[a.id]; o[x && o[x.a] ? x.a : "none"].push(a); }); return o; }
 async function setRS(evId, aid, val){ if (!DB) return false; const ref = DB.doc("rsvp/" + evId);
   try { await ref.update({a: {[aid]: val}}); return true; } catch (e) { try { await ref.set({a: {[aid]: val}}); return true; } catch (e2) { return false; } } }
-let clrAsk = null, rsEdit = null, rsChange = null, evId = null, evGrp = "", evPend = null;
+let clrAsk = null, rsEdit = null, rsChange = null, evId = null, evGrp = "", evPend = null, wkRs = null;
+// RSVP on the days of this week's list on Home. wkEv: that day's practice, this week only. wkChip sits under the day and date, wkBox is the answer card it opens.
+const wkEv = dt => { const k = iso(dt), m = mondayOf(TODAY), f = new Date(m); f.setDate(f.getDate() + 4); return k >= iso(m) && k <= iso(f) ? CAL.find(e => e.kind === "practice" && e.d === k && !isOff(e)) || null : null; };
+function wkChip(dt, grp){ const ev = wkEv(dt); if (!ev) return ""; const a = me();
+  if (!a) return !viewAs && window.JAG && JAG.me && !JAG.me.athlete ? '<a class="wkrs" href="#ev-' + ev.id + '"' + (grp ? ' data-evg="' + grp + '"' : '') + '>' + tally(ev, grp || "").going.length + ' going</a>' : "";
+  const mine = (S.rsvp[ev.id] || {})[a.id], lab = mine ? WORDS.practice[mine.a] || "" : "RSVP", cls = "wkrs" + (mine ? " said s-" + mine.a : "");
+  if (isOpen(ev) && !isLocked(ev)) return '<button type="button" class="' + cls + '" data-wkrs="' + ev.id + '" aria-expanded="' + (wkRs === ev.id) + '">' + lab + '</button>';
+  return mine && lab ? '<span class="' + cls + '">' + lab + '</span>' : ""; }
+function wkBox(dt, grp){ const ev = wkEv(dt); return ev && wkRs === ev.id && me() && ev.d !== iso(TODAY) ? '<div class="wkrsbox">' + rsvpCard(ev, grp) + '</div>' : ""; }
 const evFold = {};
 document.addEventListener("toggle", e => { const d = e.target; if (d && d.matches && d.matches("details.evfold")) evFold[d.dataset.evk] = d.open; }, true);
 function rsvpCard(ev, grp){
@@ -1712,9 +1729,9 @@ function renderToday(){
     v.split("\n").forEach(l => { const t = l.indexOf("\t"); if (t > 0 && l.slice(0, t) !== "-") n++; });
     const mz = wk && !off && i === list.length - 1 ? tsMiss(list, wk) : "";
     const chips = tags.map(t => tagHTML(t, dt)).join(""), rc = s.chip ? '<span class="chip rowchip">' + esc(s.chip) + '</span>' : '';
-    if (dateOf) { const dy = '<span class="dy">' + esc(s.days) + '<small class="dt">' + (dt.getMonth() + 1) + "/" + dt.getDate() + '</small></span>', body = chips + (s.home ? '<span class="chip hw">Home workout</span>' : '') + rc + vHTML(v, wk) + mz;
+    if (dateOf) { const tm = off || s.home ? "" : dayTm(dt), rs = tm && !same, dy = '<span class="dy">' + esc(s.days) + '<small class="dt">' + (dt.getMonth() + 1) + "/" + dt.getDate() + '</small>' + (rs ? wkChip(dt, tdGroup) : '') + '</span>', body = chips + (s.home ? '<span class="chip hw">Home workout</span>' : '') + rc + vHTML(v, wk) + mz;
       if (same) return '<div class="row sameday wkb"><div class="v"><span class="ln sk"><span aria-hidden="true">&#8627;</span>&nbsp;' + esc(s.k) + '</span>' + rc + vHTML(v, wk) + mz + '</div></div>';
-      const tm = off || s.home ? "" : dayTm(dt); return '<div class="row dayhd">' + dy + '<span class="nm' + (off ? " nop" : "") + '">' + (s.k ? esc(s.k) : tm) + '</span><span' + (s.k && tm ? ' class="nm" style="text-align:right;white-space:nowrap">' + tm : '>') + '</span></div>' + (body ? '<div class="row sameday wkb"><div class="v">' + body + '</div></div>' : ''); }
+      return '<div class="row dayhd">' + dy + '<span class="nm' + (off ? " nop" : "") + '">' + (s.k ? esc(s.k) : tm) + '</span><span' + (s.k && tm ? ' class="nm" style="text-align:right;white-space:nowrap">' + tm : '>') + '</span></div>' + (rs ? wkBox(dt, tdGroup) : '') + (body ? '<div class="row sameday wkb"><div class="v">' + body + '</div></div>' : ''); }
     if (same) return '<div class="row sameday"><div class="k"><span aria-hidden="true">&#8627;</span>&nbsp;' + esc(s.k) + '</div><div class="v">' + rc + vHTML(v, wk) + mz + '</div></div>';
     return '<div class="row dayfirst' + (s.k ? "" : " nok") + (v || chips ? "" : " solo") + (!v && !chips && list[i + 1] && list[i + 1].days === s.days ? " hdr" : "") + '"><div class="k"><span class="dy">' + esc(s.days) + (dt ? '<small class="dt">' + (dt.getMonth() + 1) + "/" + dt.getDate() + '</small>' : '') + '</span><span class="nm">' + esc(s.k) + '</span></div>' + (v || chips || rc || mz ? '<div class="v">' + chips + (s.home ? '<span class="chip hw">Home workout</span>' : '') + rc + vHTML(v, wk) + mz + '</div>' : '') + '</div>'; }).join(""); };
   const onDay = (wk, d) => wk ? wk.rows.filter(s => String(s.days).indexOf(DOW[d.getDay()]) >= 0) : [];
@@ -1729,16 +1746,16 @@ function renderToday(){
     const dateOf = d => { const x = new Date(m); x.setDate(x.getDate() + DOW.indexOf(d) - 1); return x; };
     return (rows.some(r => r.days === "Sun") ? ["Sun"] : []).concat(D6).map(d => { const rs = rows.filter(r => r.days === d), dt = dateOf(d), tg = dayTags(dt); let h;
       if (rs.length) h = rowsHTML(rs, dateOf, iso(dt));
-      else h = '<div class="row dayhd"><span class="dy">' + d + '<small class="dt">' + (dt.getMonth() + 1) + "/" + dt.getDate() + '</small></span><span class="nm' + (d !== "Sat" && d !== "Sun" && isOff({kind: "practice", d: iso(dt)}) ? ' nop">No practice' : '"><span class="chip" style="margin:0">Not posted</span>') + '</span><span class="nm" style="text-align:right;white-space:nowrap">' + dayTm(dt) + '</span></div>' + (tg.length ? '<div class="row sameday wkb"><div class="v">' + tg.map(t => tagHTML(t, dt)).join("") + '</div></div>' : '');
+      else h = '<div class="row dayhd"><span class="dy">' + d + '<small class="dt">' + (dt.getMonth() + 1) + "/" + dt.getDate() + '</small>' + (dayTm(dt) ? wkChip(dt, tdGroup) : '') + '</span><span class="nm' + (d !== "Sat" && d !== "Sun" && isOff({kind: "practice", d: iso(dt)}) ? ' nop">No practice' : '"><span class="chip" style="margin:0">Not posted</span>') + '</span><span class="nm" style="text-align:right;white-space:nowrap">' + dayTm(dt) + '</span></div>' + (dayTm(dt) ? wkBox(dt, tdGroup) : '') + (tg.length ? '<div class="row sameday wkb"><div class="v">' + tg.map(t => tagHTML(t, dt)).join("") + '</div></div>' : '');
       return iso(dt) === iso(TODAY) ? '<div class="daytoday">' + h + '</div>' : h; }).join(""); };
   const blankWeek = m => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(d => { const dt = new Date(m); dt.setDate(dt.getDate() + DOW.indexOf(d) - 1); const tg = dayTags(dt).filter(t => t.n !== "Winter break"); if (d === "Sat" && !tg.length) return "";
-    const h = '<div class="row dayhd"><span class="dy">' + d + '<small class="dt">' + (dt.getMonth() + 1) + "/" + dt.getDate() + '</small></span><span class="nm' + (d !== "Sat" && isOff({kind: "practice", d: iso(dt)}) ? ' nop">No practice' : '">' + (d === "Sat" ? "" : pTime(iso(dt)))) + '</span><span></span></div>' + (tg.length ? '<div class="row sameday wkb"><div class="v">' + tg.map(t => tagHTML(t, dt)).join("") + '</div></div>' : '');
+    const h = '<div class="row dayhd"><span class="dy">' + d + '<small class="dt">' + (dt.getMonth() + 1) + "/" + dt.getDate() + '</small>' + (dayTm(dt) ? wkChip(dt, tdGroup) : '') + '</span><span class="nm' + (d !== "Sat" && isOff({kind: "practice", d: iso(dt)}) ? ' nop">No practice' : '">' + (d === "Sat" ? "" : pTime(iso(dt)))) + '</span><span></span></div>' + (dayTm(dt) ? wkBox(dt, tdGroup) : '') + (tg.length ? '<div class="row sameday wkb"><div class="v">' + tg.map(t => tagHTML(t, dt)).join("") + '</div></div>' : '');
     return iso(dt) === iso(TODAY) ? '<div class="daytoday">' + h + '</div>' : h; }).join("");
   const weekBox = (m, wk, lab, open) => { const end = new Date(m); end.setDate(end.getDate() + 5); const tg = weekTags(m), nt = wk && wk.note;
     let mi = ""; if (tdGroup === "distance" && wk) { let lo = 0, hi = 0, op = 0, any = false; wk.rows.forEach(r => { if (!Array.isArray(r.mi)) return; any = true; if (r.opt) op += r.mi[1]; else { lo += r.mi[0]; hi += r.mi[1]; } }); const R = Math.round; if (any) mi = '<small class="wkmi">' + (R(lo) === R(hi) ? R(hi) : R(lo) + "-" + R(hi)) + " miles" + (op ? ' <span>+' + R(op) + ' optional</span>' : '') + '</small>'; }
     return '<details class="card fold wkfold"' + (open ? " open" : "") + '><summary><span>' + lab + '<small>' + fmtD(m) + " to " + fmtD(end) + '</small>' + mi + (tg.length || nt ? '<span class="wktags">' + tg.map(x => '<span class="chip flag">' + esc(x) + '</span>').join("") + (nt ? '<span class="chip flag">Coach note</span>' : '') + '</span>' : '') + '</span>' + (wk ? '' : '<span class="chip">Not posted</span>') + '</summary>' +
       (nt ? '<div class="note" style="margin:0 0 10px"><b>Coach note:</b> ' + esc(nt) + '</div>' : '') +
-      (wk ? weekRows(wk.rows, m) : inWB(iso(m)) ? blankWeek(m) : '<div class="status">' + (lab === "Last week" ? "Nothing was posted for last week." : lab + "'s plan isn't posted yet. It goes up on Sunday.") + '</div>') + '</details>'; };
+      (wk ? weekRows(wk.rows, m) : inWB(iso(m)) || iso(m) === iso(mondayOf(TODAY)) ? blankWeek(m) : '<div class="status">' + (lab === "Last week" ? "Nothing was posted for last week." : lab + "'s plan isn't posted yet. It goes up on Sunday.") + '</div>') + '</details>'; };
   $("#td-body").innerHTML = '<div class="tdl">' + h + '</div><div class="tdr">' + weekBox(mon, wkThis, "This week", true) + weekBox(nextMon, wkNext, "Next week", false) + weekBox(lastMon, wkLast, "Last week", false) + '<div style="text-align:center;margin-top:4px"><a class="histbtn" href="#history">Practice history</a></div></div>';
   const hb = $("#hist-body"); if (hb && curView === "history") { const keep = (hb.querySelector("details[open]") || {}).dataset || {}, pre = tdGroup + "-";
     const wks = Object.keys(S.plans).filter(k => k.indexOf(pre) === 0 && S.plans[k] && (S.plans[k].rows || []).length).map(k => k.slice(pre.length)).filter(d => /^\d{4}-\d\d-\d\d$/.test(d) && parseD(d) < mon).sort().reverse();
@@ -2358,7 +2375,7 @@ function renderCur(){ if (curView === "today" || curView === "history") renderTo
 function show(name){
   name = name || "today"; if (!ATHU()) landCoach(); if (ATHU()) { landAthlete(); if (name === "coach" || name === "athletes" || name === "results" || name === "groups" || name === "postplan" || name === "guestset" || name === "dash" || name.indexOf("ath-") === 0 || EMB.some(e => name === e || name.indexOf(e + "-") === 0)) name = "me"; }
   if (name !== "chat" && name.indexOf("chat-") !== 0 && window.JagChat) JagChat.hide();
-  rsEdit = rsChange = clrAsk = null; subFlash = ""; const prevView = curView, cn = profName(name); if (cn !== name) { name = cn; try { history.replaceState(null, "", "#" + name); } catch (e) {} }
+  rsEdit = rsChange = clrAsk = wkRs = null; subFlash = ""; const prevView = curView, cn = profName(name); if (cn !== name) { name = cn; try { history.replaceState(null, "", "#" + name); } catch (e) {} }
   if (curView === "ranks" && (name.indexOf("tm-") === 0 || name.indexOf("hx-") === 0 || name.indexOf("ath-") === 0)) rkY = window.scrollY;
   const emb = EMB.find(e => name === e || name.indexOf(e + "-") === 0), embEl = emb && document.getElementById("v-" + emb);
   EMB.forEach(e => { const el = document.getElementById("v-" + e); if (el) el.hidden = e !== emb; });
@@ -2449,7 +2466,10 @@ document.addEventListener("click", async e => {
   if (t.closest("[data-hxback]") && history.length > 1) { e.preventDefault(); history.back(); return; }
   const gg = t.closest("[data-go]"); if (gg && !t.closest("a,button")) { go(gg.dataset.go); return; }
   const rb = t.closest("[data-rsvp]"); if (rb && viewAs) { const id = rb.closest("[data-ev]").dataset.ev, ans = rb.dataset.rsvp; rsEdit = {ev: id, a: ans}; renderCur(); const w = $(".rs-why"); if (w) w.focus(); return; }
-  if (t.closest("[data-rsconfirm]") && viewAs && rsEdit) { const ed = rsEdit; rsEdit = rsChange = null; await setRS(ed.ev, viewAs, {a: "going", why: ""}); renderCur(); return; }
+  const wr = t.closest("[data-wkrs]"); if (wr) { const id = wr.dataset.wkrs, ev = CAL.find(x => x.id === id); if (!ev) return;
+    if (ev.d === iso(TODAY)) { const c = $("#td-body .tdc .card.rsv"); if (c) c.scrollIntoView({behavior: "smooth", block: "center"}); return; }
+    if ((rsEdit && rsEdit.ev === wkRs) || rsChange === wkRs) rsEdit = rsChange = null; wkRs = wkRs === id ? null : id; renderCur(); return; }
+  if (t.closest("[data-rsconfirm]") && viewAs && rsEdit) { const ed = rsEdit; rsEdit = rsChange = null; if (wkRs === ed.ev) wkRs = null; await setRS(ed.ev, viewAs, {a: "going", why: ""}); renderCur(); return; }
   const cq = t.closest("[data-clr]"); if (cq && !viewAs) { clrAsk = cq.dataset.clr; renderEvent(); return; }
   if (t.closest("[data-clrno]")) { clrAsk = null; renderEvent(); return; }
   const cg = t.closest("[data-clrgo]"); if (cg && !viewAs && DB && evId) { const id = cg.dataset.clrgo, cur = Object.assign({}, S.rsvp[evId] || {}); clrAsk = null; if (id === "*") Object.keys(cur).forEach(k => delete cur[k]); else delete cur[id]; try { await DB.doc("rsvp/" + evId).set({a: cur}); } catch (x) {} renderEvent(); return; }
@@ -2485,7 +2505,7 @@ document.addEventListener("change", async e => {
 document.addEventListener("submit", async e => {
   if (e.target.classList.contains("rs-form")) { e.preventDefault(); const why = $(".rs-why", e.target).value.trim();
     if (why.length < 3) { $(".msg", e.target).textContent = "Add a short reason so your coach can plan."; return; }
-    const ed = rsEdit; rsEdit = rsChange = null; if (ed && viewAs) await setRS(ed.ev, viewAs, {a: ed.a, why}); renderCur(); return; }
+    const ed = rsEdit; rsEdit = rsChange = null; if (ed && wkRs === ed.ev) wkRs = null; if (ed && viewAs) await setRS(ed.ev, viewAs, {a: ed.a, why}); renderCur(); return; }
   if (e.target.id === "sub-form") { e.preventDefault(); subFlash = ""; const a = me(), msg = $("#sub-msg"), ev = $("#sub-ev").value, m = cleanMark(ev, $("#sub-mark").value); msg.className = "msg";
     if (!m) { msg.textContent = FIELD.has(ev) ? "Enter the mark as feet and inches, like 18-6.5." : "Enter a time, like 12.84 or 2:28.1."; return; }
     if (!DB || !a) { msg.textContent = "Saving isn't available in this view."; return; }
