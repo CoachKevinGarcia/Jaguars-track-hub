@@ -1,0 +1,91 @@
+name: Check the week list's practice times
+
+# Opens the app's own page in Chrome at phone width with made-up plans (no sign-in,
+# nothing sent anywhere), with the clock set to a day in winter break, and prints
+# the week list's layout and a picture of it into this log.
+on:
+  push:
+    paths: [".github/workflows/test-week-times.yml"]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Try the change on this run's copy only
+        run: |
+          cat > /tmp/p53.py <<'PY'
+          import sys
+          p = sys.argv[1]; s = open(p, encoding='utf-8').read()
+          def rep(a, b):
+              global s
+              assert s.count(a) == 1, (a[:60], s.count(a)); s = s.replace(a, b)
+          # the practice time for a day in the week list ("" for weekends and days off)
+          rep('''const posted = (grp, mon) =>''', '''const dayTm = dt => dt.getDay() >= 1 && dt.getDay() <= 5 && !isOff({kind: "practice", d: iso(dt)}) ? pTime(iso(dt)) : "";
+          const posted = (grp, mon) =>''')
+          # a posted day: the time sits where the label would be, or at the right when the day has a label
+          rep('''return '<div class="row dayhd">' + dy + '<span class="nm">' + esc(s.k) + '</span><span></span></div>' ''', '''const tm = off || s.home ? "" : dayTm(dt); return '<div class="row dayhd">' + dy + '<span class="nm">' + (s.k ? esc(s.k) : tm) + '</span><span' + (s.k && tm ? ' class="nm" style="text-align:right;white-space:nowrap">' + tm : '>') + '</span></div>' ''')
+          # a day with nothing posted inside a posted week
+          rep('''<span class="chip" style="margin:0">Not posted</span>') + '</span><span></span></div>' ''', '''<span class="chip" style="margin:0">Not posted</span>') + '</span><span class="nm" style="text-align:right;white-space:nowrap">' + dayTm(dt) + '</span></div>' ''')
+          open(p, 'w', encoding='utf-8').write(s)
+          PY
+          cat > /tmp/p54.py <<'PY'
+          import sys
+          p = sys.argv[1]; s = open(p, encoding='utf-8').read()
+          def rep(a, b):
+              global s
+              assert s.count(a) == 1, (a[:60], s.count(a)); s = s.replace(a, b)
+          # the words "No practice" in the week list are red (same red as Absent on the roll, lighter in dark mode)
+          rep('''#hub .row.dayhd + .row.sameday{padding-top:7px}''', '''#hub .row.dayhd .nm.nop{color:#BF3A2E}
+          @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) #hub .row.dayhd .nm.nop{color:#EC6A5E}}
+          :root[data-theme="dark"] #hub .row.dayhd .nm.nop{color:#EC6A5E}
+          #hub .row.dayhd + .row.sameday{padding-top:7px}''')
+          rep('''dy + '<span class="nm">' + (s.k ? esc(s.k) : tm) + '</span><span' ''', '''dy + '<span class="nm' + (off ? " nop" : "") + '">' + (s.k ? esc(s.k) : tm) + '</span><span' ''')
+          rep('''<span class="nm">' + (d !== "Sat" && d !== "Sun" && isOff({kind: "practice", d: iso(dt)}) ? "No practice" : '<span class="chip" style="margin:0">Not posted</span>')''', '''<span class="nm' + (d !== "Sat" && d !== "Sun" && isOff({kind: "practice", d: iso(dt)}) ? ' nop">No practice' : '"><span class="chip" style="margin:0">Not posted</span>')''')
+          rep('''<span class="nm">' + (d === "Sat" ? "" : isOff({kind: "practice", d: iso(dt)}) ? "No practice" : pTime(iso(dt))) + '</span>''', '''<span class="nm' + (d !== "Sat" && isOff({kind: "practice", d: iso(dt)}) ? ' nop">No practice' : '">' + (d === "Sat" ? "" : pTime(iso(dt)))) + '</span>''')
+          open(p, 'w', encoding='utf-8').write(s)
+          PY
+          python3 /tmp/p53.py index.html && python3 /tmp/p54.py index.html
+      - name: Check
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/t && cd /tmp/t && npm init -y >/dev/null && npm i playwright-core@1.49.1 >/dev/null
+          (cd "$GITHUB_WORKSPACE" && python3 -m http.server 8080 >/dev/null 2>&1 &)
+          sleep 2
+          cat > /tmp/t/check.js <<'JS'
+          const { chromium } = require('playwright-core');
+          function mock(a) {
+            const RD = Date, base = new RD(a.when).getTime(), t0 = RD.now();
+            class FD extends RD { constructor(...x){ if (x.length) super(...x); else super(base + (RD.now() - t0)); } static now(){ return base + (RD.now() - t0); } }
+            window.Date = FD;
+            const snap = o => { const docs = Object.keys(o).map(id => ({ id, data: () => o[id] })); return { docs, size: docs.length, empty: !docs.length, forEach: f => docs.forEach(f), metadata: { fromCache: false, hasPendingWrites: false } }; };
+            const COL = { athletes: { a1: { first: 'Mia', last: 'Testa', gender: 'Girls', grade: '11', groups: ['Sprints'], pr: {} } }, plans: a.plans };
+            const col = c => { const r = { limit: () => r, onSnapshot: cb => { setTimeout(() => cb(snap(COL[c] || {})), 0); return () => {}; }, get: async () => snap(COL[c] || {}), add: async () => ({ id: 'x' }) }; return r; };
+            const db = { collection: col, doc: () => ({ onSnapshot: cb => { setTimeout(() => cb({ exists: false, data: () => null, metadata: { fromCache: false } }), 0); return () => {}; }, set: async () => {}, update: async () => {}, get: async () => ({ exists: false }) }) };
+            window.claude = { use: async k => k === 'db' ? db : null };
+            window.JAG = { me: { id: 'c1', username: 'Coach Test', role: 'coach', athlete: false, groups: [], isHead: true }, ready: Promise.resolve(), history: async () => ({ a: [], m: [], r: [] }), pointsPast: async () => [], coachNames: async () => [], myRoll: async () => [], clearOf: async () => null, attention: async () => ({ clear: {}, pending: [] }) };
+          }
+          const P = { 'sprint-2026-12-21': { rows: [ { days: 'Mon', k: '', v: '1\tWarm-up\n2\tBlock starts\n3\t4 x 150 m', hard: false }, { days: 'Tue', k: 'Easy + ramps', v: '1\tWarm-up\n2\tLift', hard: false } ] },
+            'sprint-2026-12-14': { rows: [ { days: 'Mon', k: '', v: '1\t2-3 broad jumps\n2\t2-3 10m flys', hard: false }, { days: 'Wed', k: '1600 time trial', v: '1\t1600 meter time trial', hard: true }, { days: 'Fri', k: 'No practice', v: '', chip: 'Start of winter break', hard: false } ] } };
+          (async () => {
+            const b = await chromium.launch({ channel: 'chrome' });
+            for (const [name, when, plans, scheme] of [['blank-light', '2026-12-20T16:30:00', {}, 'light'], ['posted-light', '2026-12-21T10:00:00', P, 'light'], ['posted-dark', '2026-12-21T10:00:00', P, 'dark']]) {
+              const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: scheme });
+              const errs = []; p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+              await p.route(/supabase\.co|sw\.js|version\.json|app\/jaguars-(db|data|chat|push|video)\.js/, r => r.abort());
+              await p.addInitScript(mock, { when, plans });
+              await p.goto('http://localhost:8080/index.html#today'); await p.waitForTimeout(1800);
+              await p.evaluate(() => { document.querySelectorAll('#jag-login').forEach(e => e.remove()); document.querySelectorAll('#td-body .wkfold').forEach(d => d.open = true); });
+              await p.waitForTimeout(400);
+              const m = await p.evaluate(() => [...document.querySelectorAll('#td-body .wkfold .row.dayhd')].map(r => { const R = r.getBoundingClientRect(), k = [...r.children].map(c => { const q = c.getBoundingClientRect(); return [Math.round(q.left), Math.round(q.right), Math.round(q.height)]; }); const nm = r.querySelector('.nm');
+                return r.textContent.replace(/\s+/g, ' ').slice(0, 40) + ' | row ' + Math.round(R.left) + '-' + Math.round(R.right) + ' h' + Math.round(R.height) + ' | cells ' + JSON.stringify(k) + ' | overflow ' + (r.scrollWidth > r.clientWidth + 1) + ' | nm color ' + getComputedStyle(nm).color; }));
+              console.log('== ' + name + ' (page side scroll: ' + (await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)) + ', errors: ' + errs.length + ')'); m.forEach(x => console.log('   ' + x));
+              const el = await p.$('#td-body .tdr'); const buf = await el.screenshot({ type: 'jpeg', quality: 55 });
+              console.log('PIC-BEGIN ' + name); console.log(buf.toString('base64').replace(/(.{120})/g, '$1\n')); console.log('PIC-END ' + name);
+              await p.close();
+            }
+            await b.close();
+          })();
+          JS
+          node /tmp/t/check.js
