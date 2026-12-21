@@ -13,40 +13,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Try the change on this run's copy only
-        run: |
-          cat > /tmp/p53.py <<'PY'
-          import sys
-          p = sys.argv[1]; s = open(p, encoding='utf-8').read()
-          def rep(a, b):
-              global s
-              assert s.count(a) == 1, (a[:60], s.count(a)); s = s.replace(a, b)
-          # the practice time for a day in the week list ("" for weekends and days off)
-          rep('''const posted = (grp, mon) =>''', '''const dayTm = dt => dt.getDay() >= 1 && dt.getDay() <= 5 && !isOff({kind: "practice", d: iso(dt)}) ? pTime(iso(dt)) : "";
-          const posted = (grp, mon) =>''')
-          # a posted day: the time sits where the label would be, or at the right when the day has a label
-          rep('''return '<div class="row dayhd">' + dy + '<span class="nm">' + esc(s.k) + '</span><span></span></div>' ''', '''const tm = off || s.home ? "" : dayTm(dt); return '<div class="row dayhd">' + dy + '<span class="nm">' + (s.k ? esc(s.k) : tm) + '</span><span' + (s.k && tm ? ' class="nm" style="text-align:right;white-space:nowrap">' + tm : '>') + '</span></div>' ''')
-          # a day with nothing posted inside a posted week
-          rep('''<span class="chip" style="margin:0">Not posted</span>') + '</span><span></span></div>' ''', '''<span class="chip" style="margin:0">Not posted</span>') + '</span><span class="nm" style="text-align:right;white-space:nowrap">' + dayTm(dt) + '</span></div>' ''')
-          open(p, 'w', encoding='utf-8').write(s)
-          PY
-          cat > /tmp/p54.py <<'PY'
-          import sys
-          p = sys.argv[1]; s = open(p, encoding='utf-8').read()
-          def rep(a, b):
-              global s
-              assert s.count(a) == 1, (a[:60], s.count(a)); s = s.replace(a, b)
-          # the words "No practice" in the week list are red (same red as Absent on the roll, lighter in dark mode)
-          rep('''#hub .row.dayhd + .row.sameday{padding-top:7px}''', '''#hub .row.dayhd .nm.nop{color:#BF3A2E}
-          @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) #hub .row.dayhd .nm.nop{color:#EC6A5E}}
-          :root[data-theme="dark"] #hub .row.dayhd .nm.nop{color:#EC6A5E}
-          #hub .row.dayhd + .row.sameday{padding-top:7px}''')
-          rep('''dy + '<span class="nm">' + (s.k ? esc(s.k) : tm) + '</span><span' ''', '''dy + '<span class="nm' + (off ? " nop" : "") + '">' + (s.k ? esc(s.k) : tm) + '</span><span' ''')
-          rep('''<span class="nm">' + (d !== "Sat" && d !== "Sun" && isOff({kind: "practice", d: iso(dt)}) ? "No practice" : '<span class="chip" style="margin:0">Not posted</span>')''', '''<span class="nm' + (d !== "Sat" && d !== "Sun" && isOff({kind: "practice", d: iso(dt)}) ? ' nop">No practice' : '"><span class="chip" style="margin:0">Not posted</span>')''')
-          rep('''<span class="nm">' + (d === "Sat" ? "" : isOff({kind: "practice", d: iso(dt)}) ? "No practice" : pTime(iso(dt))) + '</span>''', '''<span class="nm' + (d !== "Sat" && isOff({kind: "practice", d: iso(dt)}) ? ' nop">No practice' : '">' + (d === "Sat" ? "" : pTime(iso(dt)))) + '</span>''')
-          open(p, 'w', encoding='utf-8').write(s)
-          PY
-          python3 /tmp/p53.py index.html && python3 /tmp/p54.py index.html
       - name: Check
         run: |
           set -uo pipefail
