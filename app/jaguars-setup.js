@@ -1,4 +1,4 @@
-// Jaguars Track Hub : each athlete's own event setup (blocks, jump marks, throws notes),
+// Jaguars Track Hub : each athlete's own event setup (block setups, relay handoffs, jump marks),
 // the coach entry grid, the how-to and warm-up library, and the profile search.
 // Loaded as a plain script. It reads the app's own helpers (S, getA, esc, best ...) when a
 // screen is drawn, and draws its own screens in a panel on top of the app, so nothing the
@@ -24,21 +24,24 @@
   const maySee = aid => isCoach() || (A.viewAs ? aid === A.viewAs : !!(window.JAG && JAG.me && JAG.me.id === aid));
 
   /* ---------------- what a setup holds ---------------- */
-  // t: bl = blocks, hz = long and triple jump, hj = high jump, th = throws
-  const SECS = [
-    { k: "blsp", n: "Blocks · Sprints", t: "bl", g: "sprint", w: "blocks block start sprints sprint" },
-    { k: "blhu", n: "Blocks · Hurdles", t: "bl", g: "hurdles", w: "blocks block start hurdles hurdle" },
-    { k: "blre", n: "Blocks · Relay", t: "bl", g: "relays", w: "blocks block start relay relays" },
+  // t: bl = blocks, rl = relay handoffs, hz = long and triple jump, hj = high jump, th = throws
+  // One block setup covers every event. Shot put and discus are off for now: nothing of theirs shows or can be typed,
+  // and anything saved under them is left alone. Take "off: true" away from a line to bring it back.
+  const ALL = [
+    { k: "bl", n: "Block setups", t: "bl", g: "", w: "blocks block start starts sprints sprint hurdles hurdle relay relays" },
+    { k: "rh", n: "Relay handoffs", t: "rl", g: "relays", w: "relay relays handoff handoffs hand off exchange baton steps 4x100 4x400" },
     { k: "lj", n: "Long jump", t: "hz", g: "jumps", w: "lj jumps approach" },
     { k: "tj", n: "Triple jump", t: "hz", g: "jumps", w: "tj jumps approach" },
     { k: "hj", n: "High jump", t: "hj", g: "jumps", w: "hj jumps approach" },
-    { k: "sp", n: "Shot put", t: "th", g: "throws", w: "shot throws" },
-    { k: "dt", n: "Discus", t: "th", g: "throws", w: "disc throws" }
+    { k: "sp", n: "Shot put", t: "th", g: "throws", w: "shot throws", off: true },
+    { k: "dt", n: "Discus", t: "th", g: "throws", w: "disc throws", off: true }
   ];
+  const SECS = ALL.filter(s => !s.off);
   // u: n = a count, d = a distance kept in inches, s = words, f = left or right
   const FLD = {
     bl: [{ k: "ff", n: "Feet", u: "n", p: "Front pedal" }, { k: "fs", n: "Fists", u: "n", p: "Front pedal" }, { k: "fg", n: "Fingers", u: "n", p: "Front pedal" },
          { k: "bf", n: "Feet", u: "n", p: "Back pedal" }, { k: "bs", n: "Fists", u: "n", p: "Back pedal" }, { k: "bg", n: "Fingers", u: "n", p: "Back pedal" }, { k: "n", n: "Note", u: "s" }],
+    rl: [{ k: "steps", n: "Steps", u: "s" }, { k: "n", n: "Note", u: "s" }],
     hz: [{ k: "st", n: "Start mark", u: "d" }, { k: "steps", n: "Steps", u: "s" }, { k: "ck", n: "Check mark", u: "d" }, { k: "foot", n: "Takeoff foot", u: "f" }, { k: "n", n: "Note", u: "s" }],
     hj: [{ k: "steps", n: "Steps", u: "s" }, { k: "foot", n: "Takeoff foot", u: "f" }, { k: "ov", n: "Start mark over", u: "d" }, { k: "bk", n: "Start mark back", u: "d" }, { k: "n", n: "Note", u: "s" }],
     th: [{ k: "m", n: "Measurement", u: "s" }, { k: "n", n: "Note", u: "s" }]
@@ -156,7 +159,7 @@
   function openEdit(aid) {
     const a = getA(aid); if (!a || !isCoach()) return; edAid = aid;
     const data = setupOf(aid), first = a.n.split(" ")[0];
-    const open = s => has(data[s.k]) || (a.grp || []).includes(s.g);
+    const open = s => has(data[s.k]) || !s.g || (a.grp || []).includes(s.g);
     openPanel("edit", '<header class="top"><h1>' + esc(a.n) + '</h1><span>Setup</span></header><form id="su-form" autocomplete="off" novalidate>' +
       '<div style="display:grid;gap:14px">' + SECS.map(s => '<details class="card fold" data-su-sec="' + s.k + '"' + (open(s) ? " open" : "") + '><summary>' + esc(s.n) + '</summary><div class="form" style="margin-top:0">' + secForm(s, data[s.k]) + '</div>' +
         '<div class="su-prev" data-su-prev="' + s.k + '" data-su-who="' + esc(first) + '">' + prevHTML(s, data[s.k], first) + '</div></details>').join("") + '</div>' +
@@ -166,6 +169,8 @@
   const prevHTML = (sec, d, first) => { const h = secHTML(sec, d || {}); return h ? '<h4>' + esc(first) + "'s side</h4>" + h : ""; };
   async function saveEdit(form) {
     const msg = form.querySelector("#su-msg"), bad = [], out = {}; msg.className = "msg";
+    // Anything saved under a part that isn't on this form (one that is off for now) stays as it is.
+    const cur = setupOf(edAid); Object.keys(cur).forEach(k => { if (!SECS.some(s => s.k === k)) out[k] = cur[k]; });
     SECS.forEach(s => { const d = readSec(form, s, bad); if (has(d)) out[s.k] = d; });
     if (bad.length) { const sec = bad[0].closest("details"); if (sec) sec.open = true; bad[0].focus(); msg.textContent = "Check " + (bad[0].getAttribute("aria-label") || "").toLowerCase(); return; }
     if (!st.db) { msg.textContent = "Not saved"; return; }
@@ -176,7 +181,7 @@
   }
 
   /* ---------------- coach grid: one row per athlete ---------------- */
-  let gdSec = "blsp", gdGrp = null;
+  let gdSec = "bl", gdGrp = null;
   function gridHTML() {
     const sec = SECS.find(s => s.k === gdSec) || SECS[0], F = FLD[sec.t];
     if (gdGrp == null) gdGrp = sec.g;

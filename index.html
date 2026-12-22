@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-22.5";
+window.JAG_BUILD = "2026-12-22.6";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -2695,7 +2695,7 @@ show(location.hash.slice(1)); renderData(); initData();
 if (window.JAG) JAG.ready.then(() => { show(location.hash.slice(1)); renderData(); });
 })();
 </script>
-<script src="app/jaguars-setup.js?v=2"></script>
+<script src="app/jaguars-setup.js?v=3"></script>
 <script>
 (function(){
 "use strict";
