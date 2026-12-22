@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-22.1";
+window.JAG_BUILD = "2026-12-22.2";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1699,7 +1699,6 @@ function weekTags(m){ const sun = new Date(m), end = new Date(m); sun.setDate(su
   MEETS.forEach(x => { if (inWk(x[0])) out.push(x[1] + (x[3] === "key" ? "" : " " + DOW[parseD(x[0]).getDay()]) + " " + md(x[0])); });
   return [...new Set(out)].slice(0, 3); }
 function dayTags(d){ const k = iso(d), md = (d.getMonth() + 1) + "/" + d.getDate(), out = [];
-  if (inWB(k)) out.push("Winter break");
   SPECIAL.forEach(s => { if (s[0] === k && s[1] !== "Winter break") out.push(s[1].replace(/ Mon$/, "")); });
   MEETS.forEach(x => { if (x[0] === k) out.push(x[1]); });
   return [...new Set(out)].map(n => ({n, t: n + (window.ROWCHIP_NODATE ? "" : " " + md)})); }
