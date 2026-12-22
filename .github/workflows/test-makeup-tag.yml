@@ -30,6 +30,8 @@ jobs:
             const COL = { athletes: { g1: A('Mia', 'Testa', 'Girls'), g2: A('Anastasia', 'Makeupington', 'Girls'), g3: A('Zoe', 'Sample', 'Girls'), g4: A('Ana', 'Probe', 'Girls'), b1: A('Leo', 'Probe', 'Boys') },
               tests: { '2026-12-14': { r: { g1: { bj: 63, bj_a: [55, 63] }, g2: { bj: 60, bj_a: [58, 60], bj_d: '2026-12-18' }, g4: { bj: 58 } } },
                 '2026-12-16': { r: { g1: { r23: 173 }, g2: { r23: 156, r23_d: '2026-12-21' }, g3: { r23: 146 }, g4: { r23: 152 }, b1: { r23: 187 } } } } };
+            COL.plans = { 'sprint-2026-12-21': { rows: [{ days: 'Mon', k: '', v: '1\tPlyometric series\n2\tSled push and sled pull series\n3\tAcceleration series\n4\t27-second drill', hard: false }] },
+              'sprint-2026-12-14': { rows: [{ days: 'Wed', k: '', v: '1\tWarm-up\n2\t23 seconds boys, 27 seconds girls, 1 run', hard: false }] } };
             const col = c => { const r = { limit: () => r, onSnapshot: cb => { setTimeout(() => cb(snap(COL[c] || {})), 0); return () => {}; }, get: async () => snap(COL[c] || {}), add: async () => ({ id: 'x' }) }; return r; };
             const db = { collection: col, doc: p => ({ onSnapshot: cb => { setTimeout(() => cb({ exists: false, data: () => null, metadata: { fromCache: false } }), 0); return () => {}; }, set: async () => {}, update: async () => {}, get: async () => ({ exists: false }) }) };
             window.claude = { use: async k => k === 'db' ? db : null };
@@ -61,6 +63,16 @@ jobs:
             }
             // the athlete's own view
             let p = await open('ranks', 'light', false); await testing(p, 'r23'); await head(p, 'athlete results 23/27'); (await rows(p)).forEach(x => console.log('   ' + x)); await pic(p, 'athlete-results-r23', '#rk-body'); await p.close();
+            // Home: Monday's plan line for the makeup day carries a Results link that opens the test's own day
+            for (const coach of [false, true]) { const who = coach ? 'coach' : 'athlete';
+              p = await open('today', 'light', coach); await head(p, who + ' Home');
+              const ls = await p.evaluate(() => [...document.querySelectorAll('#v-today a.tslk[data-tsgo]')].map(a => { const l = a.closest('.ln'), R = l.getBoundingClientRect(), q = a.getBoundingClientRect(); return l.textContent.replace(/\s+/g, ' ') + ' | ' + a.dataset.tsgo + ' ' + a.dataset.wk + ' | shown ' + (a.offsetParent !== null) + ' | line ' + Math.round(R.left) + '-' + Math.round(R.right) + ' h' + Math.round(R.height) + ' | link ' + Math.round(q.left) + '-' + Math.round(q.right) + ' | overflow ' + (l.scrollWidth > l.clientWidth + 1); }));
+              ls.forEach(x => console.log('   ' + x));
+              const a = p.locator('#v-today a.tslk[data-tsgo="r23"]:visible').first(); await a.scrollIntoViewIfNeeded(); await p.waitForTimeout(200);
+              if (!coach) { const row = await a.evaluate(e => { const r = e.closest('.row'); r.id = 'mk-row'; return true; }); await pic(p, 'home-monday-line', '#mk-row'); }
+              await a.click(); await p.waitForTimeout(600);
+              console.log('   ' + who + ' after tap: ' + (await p.evaluate(() => location.hash + ' | ' + document.querySelector('#tt-k').selectedOptions[0].textContent + ' | ' + document.querySelector('#tt-day').selectedOptions[0].textContent)));
+              (await rows(p)).forEach(x => console.log('   ' + x)); if (!coach) await pic(p, 'after-tap', '#rk-body'); await p.close(); }
             await b.close();
           })().catch(e => { console.log('TEST ERROR ' + e); process.exit(1); });
           JS
