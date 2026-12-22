@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-21.4";
+window.JAG_BUILD = "2026-12-22.1";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1938,10 +1938,13 @@ const tsGet = (day, aid, k) => { const r = ((S.tests[day] || {}).r || {})[aid]; 
 const tsAtt = (day, aid, k) => { const r = ((S.tests[day] || {}).r || {})[aid], a = r && r[k + "_a"]; return Array.isArray(a) && a.length > 1 ? a.map(Number) : null; };
 function tsAttH(T, at, v){ let hit = false; return at.map(x => { const d = esc(tsShow(T.u, x)[0]); if (!hit && x === v) { hit = true; return '<b style="color:var(--ink)">' + d + '</b>'; } return d; }).join(" · "); }
 const tsDayN = d => DOW[parseD(d).getDay()] + " " + fmtD(parseD(d));
+// A makeup: a mark filed on the test's own day but done on a later day (saved beside the mark as <k>_d, the day it was done). Shown as a small tag under the mark.
+const tsMk = (day, aid, k) => { const r = ((S.tests[day] || {}).r || {})[aid], d = r && r[k + "_d"]; return typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d) && d !== day ? d : ""; };
+const tsMkH = d => { if (!d) return ""; const p = parseD(d); return '<span class="met">makeup ' + (p.getMonth() + 1) + "/" + p.getDate() + '</span>'; };
 // Testing on a profile: every test this athlete has a mark in, newest day first (same marks as Ranks > Testing).
 function tsCard(a){ const D = tsDays(), L = TESTS.map(T => ({T, d: D.filter(d => tsGet(d, a.id, T.k) != null)})).filter(x => x.d.length);
   return '<section class="card"><h3>Testing</h3>' + (L.map(x => '<div class="tmday"><b>' + esc(x.T.n) + '</b>' + x.d.map(d => { const p = parseD(d), v = tsGet(d, a.id, x.T.k), sh = tsShow(x.T.u, v, x.T), at = tsAtt(d, a.id, x.T.k);
-    return '<div class="li"><span>' + DOW[p.getDay()] + ", " + fmtD(p) + (p.getFullYear() !== TODAY.getFullYear() ? ", " + p.getFullYear() : "") + (at ? '<small>' + tsAttH(x.T, at, v) + '</small>' : '') + '</span><span class="r"><b class="num">' + esc(sh[0]) + '</b>' + (sh[1] ? '<span class="met">' + esc(sh[1]) + '</span>' : '') + '</span></div>'; }).join("") + '</div>').join("") || '<div class="status">No marks</div>') + '</section>'; }
+    return '<div class="li"><span>' + DOW[p.getDay()] + ", " + fmtD(p) + (p.getFullYear() !== TODAY.getFullYear() ? ", " + p.getFullYear() : "") + (at ? '<small>' + tsAttH(x.T, at, v) + '</small>' : '') + '</span><span class="r"><b class="num">' + esc(sh[0]) + '</b>' + (sh[1] ? '<span class="met">' + esc(sh[1]) + '</span>' : '') + tsMkH(tsMk(d, a.id, x.T.k)) + '</span></div>'; }).join("") + '</div>').join("") || '<div class="status">No marks</div>') + '</section>'; }
 // More of an athlete's own data on the profile: goals, dual meet points, sign-up answers, attendance, clearance, and their spots on the school record lists.
 const pfD = p => DOW[p.getDay()] + ", " + fmtD(p) + (p.getFullYear() !== TODAY.getFullYear() ? ", " + p.getFullYear() : "");
 // Goals: the same goal the coach's athlete page shows for each event.
@@ -2030,7 +2033,7 @@ function tsView(){ tsCoLoad(); const ed = tsOn(); if (!ed) tsMode = "r"; const O
   L.forEach((r, i) => { r.p = i + 1; });
   h += L.map(r => { const d = tsShow(T.u, r.v, T), pd = prev.find(k => tsGet(k, r.x.id, T.k) != null), pv = pd ? tsShow(T.u, tsGet(pd, r.x.id, T.k))[0] : "";
     const at = tsAtt(day, r.x.id, T.k);
-    return '<div class="rank' + (me0 && r.x.id === me0.id ? " me" : "") + '"' + (r.x.co ? "" : tmGo(r.x)) + '><span class="n">' + r.p + '</span><span>' + esc(r.x.n) + (at ? '<small>' + tsAttH(T, at, r.v) + '</small>' : '') + (pv ? '<small>' + fmtD(parseD(pd)) + ": " + esc(pv) + '</small>' : '') + '</span><span class="m">' + esc(d[0]) + (d[1] ? '<span class="met">' + esc(d[1]) + '</span>' : '') + '</span></div>'; }).join("") || '<div class="status">No marks</div>';
+    return '<div class="rank' + (me0 && r.x.id === me0.id ? " me" : "") + '"' + (r.x.co ? "" : tmGo(r.x)) + '><span class="n">' + r.p + '</span><span>' + esc(r.x.n) + (at ? '<small>' + tsAttH(T, at, r.v) + '</small>' : '') + (pv ? '<small>' + fmtD(parseD(pd)) + ": " + esc(pv) + '</small>' : '') + '</span><span class="m">' + esc(d[0]) + (d[1] ? '<span class="met">' + esc(d[1]) + '</span>' : '') + tsMkH(tsMk(day, r.x.id, T.k)) + '</span></div>'; }).join("") || '<div class="status">No marks</div>';
   return h + '</div></section>'; }
 document.addEventListener("change", async e => { const t = e.target;
   if (t.id === "tt-k") { tsK = t.value; if (tsMode === "r") tsDay = null; renderRanks(); return; }
@@ -2043,7 +2046,7 @@ document.addEventListener("change", async e => { const t = e.target;
   const at = t.value.split(/[,;]/).map(x => x.trim()).filter(Boolean).map(x => tsParse(T.u, x));
   if (at.some(x => isNaN(x) || x < 0)) { if (sm) sm.textContent = "?"; return; }
   const ar = at.map(x => +x.toFixed(3)), v = ar.length ? (T.lo ? Math.min(...ar) : Math.max(...ar)) : null;
-  try { await DB.doc("tests/" + t.dataset.wk).update({r: {[aid]: {[T.k]: v, [T.k + "_a"]: ar.length > 1 ? ar : null}}}); const d = tsShow(T.u, v, T); if (sm) sm.textContent = d[0] + (d[1] ? " · " + d[1] : ""); if (v !== null && document.activeElement !== t) t.value = ar.map(y => tsInVal(T.u, y)).join(", "); }
+  try { await DB.doc("tests/" + t.dataset.wk).update({r: {[aid]: Object.assign({[T.k]: v, [T.k + "_a"]: ar.length > 1 ? ar : null}, v === null ? {[T.k + "_d"]: null} : {})}}); const d = tsShow(T.u, v, T); if (sm) sm.textContent = d[0] + (d[1] ? " · " + d[1] : ""); if (v !== null && document.activeElement !== t) t.value = ar.map(y => tsInVal(T.u, y)).join(", "); }
   catch (x) { if (sm) sm.textContent = "Not saved"; } });
 document.addEventListener("click", e => { const g = e.target.closest && e.target.closest("[data-tsgo]"); if (!g) return; e.preventDefault(); tsK = g.dataset.tsgo; tsDay = g.dataset.wk; tsWk = iso(mondayOf(parseD(tsDay))); tsMode = "r"; rkTab = RK.length; go("ranks"); });
 document.addEventListener("click", e => { const m = e.target.closest && e.target.closest("[data-tsm]"); if (!m) return; e.preventDefault(); if (tsMode !== m.dataset.tsm) { rkSex = rkSx; tsMode = m.dataset.tsm; tsWk = tsMode === "e" ? iso(mondayOf(TODAY)) : null; tsDay = null; } renderRanks(); });

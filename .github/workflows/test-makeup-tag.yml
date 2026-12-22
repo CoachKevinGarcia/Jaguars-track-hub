@@ -1,0 +1,67 @@
+name: Check the makeup tag in Testing
+
+# Opens the app's own page in Chrome at phone width with made-up athletes and test marks
+# (no sign-in, nothing sent anywhere), opens Ranks > Testing and an athlete's Season tab,
+# and prints the layout and pictures into this log.
+on:
+  push:
+    paths: [".github/workflows/test-makeup-tag.yml"]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/t && cd /tmp/t && npm init -y >/dev/null && npm i playwright-core@1.49.1 >/dev/null
+          (cd "$GITHUB_WORKSPACE" && python3 -m http.server 8080 >/dev/null 2>&1 &)
+          sleep 2
+          cat > /tmp/t/check.js <<'JS'
+          const { chromium } = require('playwright-core');
+          function mock(a) {
+            const RD = Date, base = new RD('2026-12-21T19:00:00').getTime(), t0 = RD.now();
+            class FD extends RD { constructor(...x){ if (x.length) super(...x); else super(base + (RD.now() - t0)); } static now(){ return base + (RD.now() - t0); } }
+            window.Date = FD;
+            const snap = o => { const docs = Object.keys(o).map(id => ({ id, data: () => o[id] })); return { docs, size: docs.length, empty: !docs.length, forEach: f => docs.forEach(f), metadata: { fromCache: false, hasPendingWrites: false } }; };
+            const A = (first, last, gender) => ({ first, last, gender, grade: '10', groups: ['Sprints'], pr: {} });
+            const COL = { athletes: { g1: A('Mia', 'Testa', 'Girls'), g2: A('Anastasia', 'Makeupington', 'Girls'), g3: A('Zoe', 'Sample', 'Girls'), g4: A('Ana', 'Probe', 'Girls'), b1: A('Leo', 'Probe', 'Boys') },
+              tests: { '2026-12-14': { r: { g1: { bj: 63, bj_a: [55, 63] }, g2: { bj: 60, bj_a: [58, 60], bj_d: '2026-12-18' }, g4: { bj: 58 } } },
+                '2026-12-16': { r: { g1: { r23: 173 }, g2: { r23: 156, r23_d: '2026-12-21' }, g3: { r23: 146 }, g4: { r23: 152 }, b1: { r23: 187 } } } } };
+            const col = c => { const r = { limit: () => r, onSnapshot: cb => { setTimeout(() => cb(snap(COL[c] || {})), 0); return () => {}; }, get: async () => snap(COL[c] || {}), add: async () => ({ id: 'x' }) }; return r; };
+            const db = { collection: col, doc: p => ({ onSnapshot: cb => { setTimeout(() => cb({ exists: false, data: () => null, metadata: { fromCache: false } }), 0); return () => {}; }, set: async () => {}, update: async () => {}, get: async () => ({ exists: false }) }) };
+            window.claude = { use: async k => k === 'db' ? db : null };
+            window.JAG = { me: a.coach ? { id: 'c1', username: 'Coach Test', role: 'coach', athlete: false, groups: [], isHead: true } : { id: 'g2', username: 'ana', role: 'athlete', athlete: true, athleteId: 'g2', groups: ['sprint'] }, ready: Promise.resolve(), history: async () => ({ a: [], m: [], r: [] }), pointsPast: async () => [], coachNames: async () => [], myRoll: async () => [], clearOf: async () => null, attention: async () => ({ clear: {}, pending: [] }) };
+          }
+          (async () => {
+            const b = await chromium.launch({ channel: 'chrome' });
+            const open = async (hash, scheme, coach, width) => { const p = await b.newPage({ viewport: { width: width || 390, height: 844 }, deviceScaleFactor: 2, colorScheme: scheme }); p.errs = []; p.on('pageerror', e => p.errs.push(String(e).slice(0, 200)));
+              await p.route(/supabase\.co|sw\.js|version\.json|app\/jaguars-(db|data|chat|push|video)\.js/, r => r.abort());
+              await p.addInitScript(mock, { coach: !!coach });
+              await p.goto('http://localhost:8080/index.html#' + hash); await p.waitForTimeout(1800);
+              await p.evaluate(() => { document.querySelectorAll('#jag-login').forEach(e => e.remove()); }); await p.waitForTimeout(300); return p; };
+            const pic = async (p, name, sel) => { const c = await p.evaluate(s => { const e = document.querySelector(s), R = e.getBoundingClientRect(); return { x: 0, y: Math.max(0, R.top + scrollY - 8), width: document.documentElement.clientWidth, height: Math.min(R.height + 16, 1400) }; }, sel);
+              const buf = await p.screenshot({ type: 'jpeg', quality: 60, fullPage: true, clip: c });
+              console.log('PIC-BEGIN ' + name); console.log(buf.toString('base64').replace(/(.{120})/g, '$1\n')); console.log('PIC-END ' + name); };
+            const head = async (p, name) => console.log('== ' + name + ' (page side scroll: ' + (await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)) + ', errors: ' + p.errs.length + ' ' + p.errs.join(' / ') + ')');
+            const rows = p => p.evaluate(() => [...document.querySelectorAll('#rk-body .rank')].map(r => { const R = r.getBoundingClientRect(), nm = r.children[1].getBoundingClientRect(), m = r.querySelector('.m'), M = m.getBoundingClientRect(), t = [...m.querySelectorAll('.met')].map(x => { const q = x.getBoundingClientRect(); return x.textContent + ' ' + Math.round(q.left) + '-' + Math.round(q.right) + ' y' + Math.round(q.top - R.top) + ' ' + getComputedStyle(x).fontSize + ' ' + getComputedStyle(x).color; });
+              return r.textContent.replace(/\s+/g, ' ').slice(0, 60) + ' | row ' + Math.round(R.left) + '-' + Math.round(R.right) + ' h' + Math.round(R.height) + ' | name ' + Math.round(nm.left) + '-' + Math.round(nm.right) + ' | mark ' + Math.round(M.left) + '-' + Math.round(M.right) + ' | overlap ' + (nm.right > M.left + 1) + ' | overflow ' + (r.scrollWidth > r.clientWidth + 1) + ' | tags ' + JSON.stringify(t); }));
+            const testing = async (p, k) => { await p.selectOption('#rk-sel', { label: 'Testing' }); await p.waitForTimeout(300); await p.selectOption('#tt-k', k); await p.waitForTimeout(300); await p.click('#rk-body [data-sex="W"]'); await p.waitForTimeout(300); };
+            for (const [scheme, width] of [['light', 390], ['dark', 390], ['light', 320]]) {
+              const tag = scheme + '-' + width;
+              let p = await open('ranks', scheme, true, width); await testing(p, 'r23'); await head(p, 'coach results 23/27 ' + tag); console.log('   day list: ' + (await p.evaluate(() => [...document.querySelector('#tt-day').options].map(o => o.textContent).join(' / '))));
+              (await rows(p)).forEach(x => console.log('   ' + x)); await pic(p, 'results-r23-' + tag, '#rk-body');
+              await p.selectOption('#tt-k', 'bj'); await p.waitForTimeout(300); await head(p, 'coach results broad jump ' + tag); (await rows(p)).forEach(x => console.log('   ' + x)); await pic(p, 'results-bj-' + tag, '#rk-body');
+              await p.close();
+              p = await open('ath-g2', scheme, true, width); await p.locator('#v-athlete .pgnav a', { hasText: 'Season' }).click(); await p.waitForTimeout(400); await head(p, 'coach athlete page Season ' + tag);
+              const li = await p.evaluate(() => { const c = [...document.querySelectorAll('#v-athlete section.card')].find(s => (s.querySelector('h3') || {}).textContent === 'Testing'); if (!c) return ['NO TESTING CARD']; c.id = 'mk-ts'; return [...c.querySelectorAll('.li')].map(l => { const R = l.getBoundingClientRect(), r = l.querySelector('.r').getBoundingClientRect(); return l.textContent.replace(/\s+/g, ' ') + ' | row ' + Math.round(R.left) + '-' + Math.round(R.right) + ' h' + Math.round(R.height) + ' | right side ' + Math.round(r.left) + '-' + Math.round(r.right) + ' | overflow ' + (l.scrollWidth > l.clientWidth + 1) + ' | parts ' + JSON.stringify([...l.querySelector('.r').children].map(x => { const q = x.getBoundingClientRect(); return x.textContent + ' ' + Math.round(q.left) + '-' + Math.round(q.right) + ' y' + Math.round(q.top - R.top); })); }); });
+              li.forEach(x => console.log('   ' + x)); if (li[0] !== 'NO TESTING CARD') await pic(p, 'profile-' + tag, '#mk-ts'); await p.close();
+            }
+            // the athlete's own view
+            let p = await open('ranks', 'light', false); await testing(p, 'r23'); await head(p, 'athlete results 23/27'); (await rows(p)).forEach(x => console.log('   ' + x)); await pic(p, 'athlete-results-r23', '#rk-body'); await p.close();
+            await b.close();
+          })().catch(e => { console.log('TEST ERROR ' + e); process.exit(1); });
+          JS
+          node /tmp/t/check.js
