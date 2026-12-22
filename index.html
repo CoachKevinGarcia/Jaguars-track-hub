@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-22.4";
+window.JAG_BUILD = "2026-12-22.5";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1939,11 +1939,11 @@ const tsGet = (day, aid, k) => { const r = ((S.tests[day] || {}).r || {})[aid]; 
 const tsAtt = (day, aid, k) => { const r = ((S.tests[day] || {}).r || {})[aid], a = r && r[k + "_a"]; return Array.isArray(a) && a.length > 1 ? a.map(Number) : null; };
 function tsAttH(T, at, v){ let hit = false; return at.map(x => { const d = esc(tsShow(T.u, x)[0]); if (!hit && x === v) { hit = true; return '<b style="color:var(--ink)">' + d + '</b>'; } return d; }).join(" · "); }
 const tsDayN = d => DOW[parseD(d).getDay()] + " " + fmtD(parseD(d));
-// A makeup: a mark filed on the test's own day but done on a later day (saved beside the mark as <k>_d, the day it was done). The profile Testing card shows it as a small makeup tag beside the mark.
+// A makeup: a mark filed on the test's own day but done on a later day (saved beside the mark as <k>_d, the day it was done). The profile Testing card shows that day (month/day only) small beside the mark.
 const tsMk = (day, aid, k) => { const r = ((S.tests[day] || {}).r || {})[aid], d = r && r[k + "_d"]; return typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d) && d !== day ? d : ""; };
 // Results: the day each mark was done, under the mark (the test's own day, or the makeup day).
 const tsRunH = d => { const p = parseD(d); return '<span class="met">' + (p.getMonth() + 1) + "/" + p.getDate() + '</span>'; };
-const tsMkH = d => { if (!d) return ""; const p = parseD(d); return '<span class="met">makeup ' + (p.getMonth() + 1) + "/" + p.getDate() + '</span>'; };
+const tsMkH = d => { if (!d) return ""; const p = parseD(d); return '<span class="met">' + (p.getMonth() + 1) + "/" + p.getDate() + '</span>'; };
 // Testing on a profile: every test this athlete has a mark in, newest day first (same marks as Ranks > Testing).
 function tsCard(a){ const D = tsDays(), L = TESTS.map(T => ({T, d: D.filter(d => tsGet(d, a.id, T.k) != null)})).filter(x => x.d.length);
   return '<section class="card"><h3>Testing</h3>' + (L.map(x => '<div class="tmday"><b>' + esc(x.T.n) + '</b>' + x.d.map(d => { const p = parseD(d), v = tsGet(d, a.id, x.T.k), sh = tsShow(x.T.u, v, x.T), at = tsAtt(d, a.id, x.T.k);
