@@ -15,6 +15,7 @@ select json_build_object(
      from public.signup_requests r where r.last_name ilike '%brise%' or r.first_name ilike '%aiyan%' or r.first_name ilike '%lyla%'),
   'dec16', (select json_build_object('updated_at', d.updated_at, 'people', (select count(*) from jsonb_object_keys(d.data->'r')), 'r23', (select count(*) from jsonb_each(d.data->'r') e where e.value ? 'r23'), 'data', d.data)
      from public.app_docs d where d.collection = 'tests' and d.id = '2026-12-16'),
+  'dec16_people', (select json_agg(json_build_object('id', e.key, 'gender', p.gender, 'role', p.role, 'active', p.active, 'marks', e.value)) from public.app_docs d, jsonb_each(d.data->'r') e left join public.profiles p on p.id::text = e.key where d.collection = 'tests' and d.id = '2026-12-16'),
   'dec21', (select d.data from public.app_docs d where d.collection = 'tests' and d.id = '2026-12-21'),
   'test_days', (select json_agg(d.id order by d.id) from public.app_docs d where d.collection = 'tests')
 ) as out;
