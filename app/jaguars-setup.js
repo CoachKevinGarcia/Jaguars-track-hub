@@ -41,7 +41,7 @@
   const FLD = {
     bl: [{ k: "ff", n: "Feet", u: "n", p: "Front pedal" }, { k: "fs", n: "Fists", u: "n", p: "Front pedal" }, { k: "fg", n: "Fingers", u: "n", p: "Front pedal" },
          { k: "bf", n: "Feet", u: "n", p: "Back pedal" }, { k: "bs", n: "Fists", u: "n", p: "Back pedal" }, { k: "bg", n: "Fingers", u: "n", p: "Back pedal" }, { k: "n", n: "Note", u: "s" }],
-    rl: [{ k: "steps", n: "Steps", u: "s" }, { k: "n", n: "Note", u: "s" }],
+    rl: [{ k: "w", n: "Relay", u: "s" }, { k: "steps", n: "Steps", u: "s" }, { k: "n", n: "Note", u: "s" }],
     hz: [{ k: "st", n: "Start mark", u: "d" }, { k: "steps", n: "Steps", u: "s" }, { k: "ck", n: "Check mark", u: "d" }, { k: "foot", n: "Takeoff foot", u: "f" }, { k: "n", n: "Note", u: "s" }],
     hj: [{ k: "steps", n: "Steps", u: "s" }, { k: "foot", n: "Takeoff foot", u: "f" }, { k: "ov", n: "Start mark over", u: "d" }, { k: "bk", n: "Start mark back", u: "d" }, { k: "n", n: "Note", u: "s" }],
     th: [{ k: "m", n: "Measurement", u: "s" }, { k: "n", n: "Note", u: "s" }]
@@ -63,7 +63,11 @@
     return s;
   }
   const inVal = (f, v) => v == null ? "" : f.u === "d" ? fmtField(v) : f.u === "n" ? num(v) : String(v);
-  const has = d => !!d && Object.keys(d).some(k => d[k] != null && d[k] !== "");
+  // Relay handoffs: an athlete can have several, kept as a list under "l". Each holds the relay (words), steps (words) and a note.
+  // A single one saved the first way (steps and note with no list) still reads as one handoff.
+  const hand = d => { if (!d) return []; const L = Array.isArray(d.l) ? d.l : (d.steps != null && d.steps !== "") || (d.n != null && d.n !== "") ? [{ steps: d.steps, n: d.n }] : [];
+    return L.filter(x => x && [x.w, x.steps, x.n].some(v => v != null && v !== "")); };
+  const has = d => !!d && (Array.isArray(d.l) ? hand(d).length > 0 : Object.keys(d).some(k => d[k] != null && d[k] !== ""));
   const dist = v => esc(fmtField(v)) + '<span class="met">' + metric(v) + '</span>';
   const count = (v, one, many) => v > 0 ? num(v) + " " + (+v === 1 ? one : many) : "";
   const pedal = (d, p) => [count(d[p + "f"], "foot", "feet"), count(d[p + "s"], "fist", "fists"), count(d[p + "g"], "finger", "fingers")].filter(Boolean).join(" · ");
@@ -74,6 +78,10 @@
     const row = (l, v) => v ? '<div class="li"><span>' + esc(l) + '</span><b class="su-v num">' + v + '</b></div>' : "";
     let h = "";
     if (sec.t === "bl") h = row("Front pedal", esc(pedal(d, "f"))) + row("Back pedal", esc(pedal(d, "b")));
+    else if (sec.t === "rl") { hand(d).forEach(x => { const w = x.w != null && x.w !== "", sp = x.steps != null && x.steps !== "";
+      if (w || sp) h += '<div class="li"><span>' + (w ? esc(x.w) + (sp ? '<small>Steps</small>' : '') : 'Steps') + '</span><b class="su-v num">' + (sp ? esc(x.steps) : '') + '</b></div>';
+      if (x.n) h += '<p class="su-n">' + esc(x.n) + '</p>'; });
+      return '<div class="su-sec"><h4>' + esc(sec.n) + '</h4>' + h + '</div>'; }
     else FLD[sec.t].forEach(f => { const v = d[f.k]; if (v == null || v === "" || f.k === "n") return; h += row(f.n, f.u === "d" ? dist(v) : f.u === "f" ? esc(FOOT[v] || "") : esc(v)); });
     if (d.n) h += '<p class="su-n">' + esc(d.n) + '</p>';
     return '<div class="su-sec"><h4>' + esc(sec.n) + '</h4>' + h + '</div>';
@@ -103,6 +111,7 @@
       '#hub .su-v{font-size:17px;font-weight:600;text-align:right}#hub .su-v .met{text-align:right}' +
       '#hub .su-n{white-space:pre-wrap;font-size:15px;padding-top:8px;border-top:1px solid var(--line)}' +
       '#hub .su-find{width:100%}' +
+      '#hub .su-sec .su-n + .li{border-top:0}#hub .su-h{display:grid;gap:10px}#hub .su-h + .su-h{border-top:1px solid var(--line);padding-top:12px;margin-top:4px}' +
       '#hub .su-fs{border:0;padding:0;margin:0;min-width:0}#hub .su-fs legend{font-size:13px;color:var(--muted);padding:0 0 4px}' +
       '#hub .su-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}' +
       '#hub .su-prev{margin-top:14px;border:1px dashed var(--muted);border-radius:12px;padding:10px 12px}#hub .su-prev .su-sec{margin-top:6px}#hub .su-prev:empty{display:none}' +
@@ -140,8 +149,13 @@
     if (f.u === "f") return '<select name="' + nm + '" class="' + w + '" aria-label="' + esc(lab) + '"><option value=""></option>' + Object.keys(FOOT).map(k => '<option value="' + k + '"' + (v === k ? " selected" : "") + '>' + FOOT[k] + '</option>').join("") + '</select>';
     return '<input type="text" name="' + nm + '" class="' + w + '" value="' + val + '" autocomplete="off" aria-label="' + esc(lab) + '"' + (f.u === "n" ? ' inputmode="decimal"' : "") + (f.u === "d" ? ' placeholder="ft-in"' : "") + '>';
   }
+  // One handoff's boxes. There is always an empty one after the last; typing in it brings up the next.
+  function handForm(sec, x) { const F = FLD[sec.t], lab = f => '<label>' + esc(f.n) + fieldHTML(sec, f, x[f.k]) + '</label>';
+    return '<div class="su-h" data-su-h="1"><div class="two">' + lab(F[0]) + lab(F[1]) + '</div>' + lab(F[2]) + '</div>'; }
+  const handRead = box => { const o = {}; box.querySelectorAll("[name]").forEach(el => { const v = el.value.trim(); if (v) o[el.name.split(".")[1]] = v; }); return o; };
   function secForm(sec, d) {
     d = d || {}; const F = FLD[sec.t], lab = f => '<label>' + esc(f.n) + fieldHTML(sec, f, d[f.k]) + '</label>';
+    if (sec.t === "rl") return hand(d).concat([{}]).map(x => handForm(sec, x)).join("");
     if (sec.t === "bl") return ["Front pedal", "Back pedal"].map(p => '<fieldset class="su-fs"><legend>' + p + '</legend><div class="su-3">' + F.filter(f => f.p === p).map(lab).join("") + '</div></fieldset>').join("") + lab(F[F.length - 1]);
     const main = F.filter(f => f.k !== "n"); let h = "";
     for (let i = 0; i < main.length; i += 2) h += main[i + 1] ? '<div class="two">' + lab(main[i]) + lab(main[i + 1]) + '</div>' : lab(main[i]);
@@ -149,6 +163,7 @@
   }
   // Read one event's fields back out of a form. bad lists the inputs that don't read as a number or a distance.
   function readSec(root, sec, bad) {
+    if (sec.t === "rl") { const L = [...root.querySelectorAll("[data-su-h]")].filter(b => b.querySelector('[name^="' + sec.k + '."]')).map(handRead).filter(o => Object.keys(o).length); return L.length ? { l: L } : {}; }
     const d = {}; FLD[sec.t].forEach(f => { const el = root.querySelector('[name="' + sec.k + "." + f.k + '"]'); if (!el) return; const v = parseVal(f, el.value);
       const no = typeof v === "number" && isNaN(v); el.classList.toggle("su-bad", no); if (no) { if (bad) bad.push(el); return; } if (v != null) d[f.k] = v; });
     return d;
@@ -193,13 +208,24 @@
     return '<section class="card"><div class="form" style="margin-top:0"><div class="two"><label>Event<select id="su-gsec">' + SECS.map(s => opt(s.k, s.n, sec.k)).join("") + '</select></label>' +
       '<label>Group<select id="su-ggrp">' + opt("", "All", gdGrp) + GROUPS.map(g => opt(g[0], g[1], gdGrp)).join("") + '</select></label></div></div>' +
       (L.length ? '<div class="su-gs" style="margin-top:12px"><table class="su-grid"><thead>' + head + '</thead><tbody>' + L.map(x => { const d = setupOf(x.id)[sec.k] || {};
+        if (sec.t === "rl") return hand(d).concat([{}]).map((e, i) => handRow(sec, x, e, !i)).join("");
         return '<tr data-su-row="' + esc(x.id) + '"><td>' + esc(x.n) + '<small></small></td>' + F.map(f => '<td>' + fieldHTML(sec, f, d[f.k]) + '</td>').join("") + '</tr>'; }).join("") + '</tbody></table></div>' : '<div class="status">Nobody</div>') + '</section>';
   }
+  // Relay handoffs in the grid: a row for each of the athlete's handoffs and an empty one after them. The name shows on their first row.
+  const handRow = (sec, x, e, first) => '<tr data-su-row="' + esc(x.id) + '"><td>' + (first ? esc(x.n) : "") + '<small></small></td>' + FLD[sec.t].map(f => '<td>' + fieldHTML(sec, f, e[f.k]) + '</td>').join("") + '</tr>';
   function openGrid() { if (!isCoach()) return; gdGrp = null; openPanel("grid", '<header class="top"><h1>Setups</h1></header><div id="su-gridbox">' + gridHTML() + '</div>'); }
   let saveQ = Promise.resolve();
   function saveCell(el) { saveQ = saveQ.then(() => saveCell1(el), () => saveCell1(el)); }
   async function saveCell1(el) {
     const tr = el.closest("[data-su-row]"), aid = tr.dataset.suRow, sm = tr.querySelector("small"), sec = SECS.find(s => s.k === gdSec), fk = el.name.split(".")[1], f = FLD[sec.t].find(x => x.k === fk);
+    if (sec.t === "rl") { // the athlete's whole list is saved each time, from the rows as they stand
+      const rows = [...tr.parentNode.children].filter(r => r.dataset.suRow === aid), L = rows.map(handRead).filter(o => Object.keys(o).length);
+      if (!st.db) { sm.textContent = "Not saved"; return; }
+      try { await st.db.doc("setups/" + aid).update({ [sec.k]: { l: L, steps: null, n: null } });
+        (st.setups[aid] = Object.assign({}, st.setups[aid]))[sec.k] = { l: L }; sm.textContent = "Saved";
+        const last = rows[rows.length - 1]; if (Object.keys(handRead(last)).length) last.insertAdjacentHTML("afterend", handRow(sec, { id: aid, n: "" }, {}, false)); }
+      catch (e) { sm.textContent = "Not saved"; }
+      return; }
     const v = parseVal(f, el.value), no = typeof v === "number" && isNaN(v); el.classList.toggle("su-bad", no);
     if (no) { sm.textContent = "?"; return; }
     if (!st.db) { sm.textContent = "Not saved"; return; }
@@ -327,7 +353,8 @@
   document.addEventListener("submit", e => { const f = e.target; if (!f || !pan || !pan.contains(f)) return; e.preventDefault(); if (f.id === "su-form") saveEdit(f); else if (f.id === "su-gform") saveGuide(f); });
   document.addEventListener("input", e => { const t = e.target; if (!pan || !pan.contains(t)) return;
     if (t.id === "su-q") { pan.querySelector("#su-res").innerHTML = findHTML(t.value); return; }
-    if (panKind === "edit") { const box = t.closest("[data-su-sec]"); if (!box) return; const sec = SECS.find(s => s.k === box.dataset.suSec), pv = box.querySelector("[data-su-prev]"); pv.innerHTML = prevHTML(sec, readSec(box, sec), pv.dataset.suWho); const m = pan.querySelector("#su-msg"); if (m) m.textContent = ""; } });
+    if (panKind === "edit") { const box = t.closest("[data-su-sec]"); if (!box) return; const sec = SECS.find(s => s.k === box.dataset.suSec), pv = box.querySelector("[data-su-prev]"); pv.innerHTML = prevHTML(sec, readSec(box, sec), pv.dataset.suWho); const m = pan.querySelector("#su-msg"); if (m) m.textContent = "";
+      if (sec.t === "rl") { const hs = box.querySelectorAll("[data-su-h]"), last = hs[hs.length - 1]; if (last && Object.keys(handRead(last)).length) last.insertAdjacentHTML("afterend", handForm(sec, {})); } } });
   document.addEventListener("change", e => { const t = e.target; if (!pan || !pan.contains(t)) return;
     if (t.id === "su-gsec") { gdSec = t.value; gdGrp = null; pan.querySelector("#su-gridbox").innerHTML = gridHTML(); return; }
     if (t.id === "su-ggrp") { gdGrp = t.value; pan.querySelector("#su-gridbox").innerHTML = gridHTML(); return; }
