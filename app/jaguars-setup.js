@@ -28,7 +28,7 @@
   // One block setup covers every event. Shot put and discus are off for now: nothing of theirs shows or can be typed,
   // and anything saved under them is left alone. Take "off: true" away from a line to bring it back.
   const ALL = [
-    { k: "bl", n: "Block setups", t: "bl", g: "", w: "blocks block start starts sprints sprint hurdles hurdle relay relays" },
+    { k: "bl", n: "Block codes", t: "bl", g: "", w: "blocks block code codes measurement measurements setup setups start starts sprints sprint hurdles hurdle relay relays" },
     { k: "rh", n: "Relay handoffs", t: "rl", g: "relays", w: "relay relays handoff handoffs hand off exchange baton steps 4x100 4x400" },
     { k: "lj", n: "Long jump", t: "hz", g: "jumps", w: "lj jumps approach" },
     { k: "tj", n: "Triple jump", t: "hz", g: "jumps", w: "tj jumps approach" },
@@ -71,13 +71,19 @@
   const dist = v => esc(fmtField(v)) + '<span class="met">' + metric(v) + '</span>';
   const count = (v, one, many) => v > 0 ? num(v) + " " + (+v === 1 ? one : many) : "";
   const pedal = (d, p) => [count(d[p + "f"], "foot", "feet"), count(d[p + "s"], "fist", "fists"), count(d[p + "g"], "finger", "fingers")].filter(Boolean).join(" · ");
+  // A pedal's block code: its feet, fists and fingers as three digits (1 foot, 2 fists, 0 fingers reads 120). An empty box counts as 0.
+  // null when the pedal has nothing in it; "" when a count isn't a whole number from 0 to 9, so there is no code to show.
+  const pnums = (d, p) => ["f", "s", "g"].map(k => d[p + k] == null || d[p + k] === "" ? 0 : +d[p + k]);
+  const pcode = (d, p) => ["f", "s", "g"].every(k => d[p + k] == null || d[p + k] === "") ? null : pnums(d, p).every(x => Number.isInteger(x) && x >= 0 && x <= 9) ? pnums(d, p).join("") : "";
+  const pwords = (d, p) => { const n = pnums(d, p); return [["foot", "feet"], ["fist", "fists"], ["finger", "fingers"]].map((w, i) => num(n[i]) + " " + (n[i] === 1 ? w[0] : w[1])).join(" · "); };
+  const pedalHTML = (d, p) => { const c = pcode(d, p); return c == null ? "" : c ? esc(c) + '<span class="met">' + esc(pwords(d, p)) + '</span>' : esc(pedal(d, p)); };
 
   // One event's setup the way the athlete reads it.
   function secHTML(sec, d) {
     if (!has(d)) return "";
     const row = (l, v) => v ? '<div class="li"><span>' + esc(l) + '</span><b class="su-v num">' + v + '</b></div>' : "";
     let h = "";
-    if (sec.t === "bl") h = row("Front pedal", esc(pedal(d, "f"))) + row("Back pedal", esc(pedal(d, "b")));
+    if (sec.t === "bl") h = row("Front pedal", pedalHTML(d, "f")) + row("Back pedal", pedalHTML(d, "b"));
     else if (sec.t === "rl") { hand(d).forEach(x => { const w = x.w != null && x.w !== "", sp = x.steps != null && x.steps !== "";
       if (w || sp) h += '<div class="li"><span>' + (w ? esc(x.w) + (sp ? '<small>Steps</small>' : '') : 'Steps') + '</span><b class="su-v num">' + (sp ? esc(x.steps) : '') + '</b></div>';
       if (x.n) h += '<p class="su-n">' + esc(x.n) + '</p>'; });
