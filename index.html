@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-23.3";
+window.JAG_BUILD = "2026-12-24.1";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -912,7 +912,7 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
   <header class="top"><h1>Groups + paces</h1><span></span></header>
   <section class="card">
     <h3>Sprint groups</h3>
-    <p class="fine">w = wind-aided. c or h = hand time. Goal = a rule-of-thumb 100 target for league finals, Apr 28.</p>
+    <p class="fine">w = wind-aided. c or h = hand time.</p>
   </section>
   <div id="sg-body" class="pane"></div>
   <section class="card">
@@ -1010,7 +1010,7 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
   <div id="res-one" class="pane">
   <section class="card">
     <h3>Log a result</h3>
-    <p class="lede">Event and date stay put after each save, so a whole test day goes in quickly. Groups, paces and goals update from what you log.</p>
+    <p class="lede">Event and date stay put after each save, so a whole test day goes in quickly. Groups and paces update from what you log.</p>
     <form class="form" id="res-form" autocomplete="off">
       <label>Athlete<select id="res-ath"></select></label>
       <div class="two">
@@ -1239,6 +1239,11 @@ function sprintGroup(a){
   if (t) { const c = a.s === "M" ? [26, 29] : [31, 35]; return t.v < c[0] ? 1 : t.v < c[1] ? 2 : 3; }
   return null;
 }
+// Goals are off for everybody for now: the athlete's own profile and search, the coach's athlete page, and the Groups + paces rosters.
+// They show only for the athletes listed here (athlete ids), and the list is empty. With nobody listed, the coach pages drop their Goal column.
+// Nothing saved is touched.
+const GOALS_FOR = new Set([]);
+const goalsOn = a => !!a && GOALS_FOR.has(a.id), goalsAny = () => GOALS_FOR.size > 0;
 function sprintGoal(a, g){
   if (a.goals && a.goals["100"]) return esc(a.goals["100"]);
   const h = best(a, "100"), t = best(a, "200"); if (g == null) return "";
@@ -1289,8 +1294,8 @@ function renderSprintGroups(){
   [["M", "Boys"], ["W", "Girls"]].forEach(([sx, lab]) => {
     const rows = list.filter(a => a.s === sx).sort((x, y) => ((best(x, "100") || best(x, "200") || {v: 999}).v + (best(x, "100") ? 0 : 500)) - ((best(y, "100") || best(y, "200") || {v: 999}).v + (best(y, "100") ? 0 : 500)));
     if (!rows.length) return;
-    h += '<div class="sub">' + lab + '</div><div class="scroll"><table class="wide num roster"><thead><tr><th>Athlete</th><th>Gr</th><th>100</th><th>200</th><th>400</th><th>Goal</th><th>Also</th></tr></thead><tbody>' +
-      rows.map(a => '<tr><td>' + link(a) + '</td><td>' + esc(a.gr || "") + '</td><td>' + bd(a, "100") + '</td><td>' + bd(a, "200") + '</td><td>' + bd(a, "400") + '</td><td>' + sprintGoal(a, a.g) + '</td><td>' + esc(tags(a).join(" · ")) + '</td></tr>').join("") + '</tbody></table></div>';
+    h += '<div class="sub">' + lab + '</div><div class="scroll"><table class="wide num roster"><thead><tr><th>Athlete</th><th>Gr</th><th>100</th><th>200</th><th>400</th>' + (goalsAny() ? '<th>Goal</th>' : '') + '<th>Also</th></tr></thead><tbody>' +
+      rows.map(a => '<tr><td>' + link(a) + '</td><td>' + esc(a.gr || "") + '</td><td>' + bd(a, "100") + '</td><td>' + bd(a, "200") + '</td><td>' + bd(a, "400") + '</td>' + (goalsAny() ? '<td>' + (goalsOn(a) ? sprintGoal(a, a.g) : '') + '</td>' : '') + '<td>' + esc(tags(a).join(" · ")) + '</td></tr>').join("") + '</tbody></table></div>';
   });
   if (!list.length) h += '<div class="status">Nobody in this group yet.</div>';
   card.innerHTML = h; el.appendChild(card);
@@ -1312,9 +1317,9 @@ function renderJumpers(){
   let h = "";
   [["M", "Boys"], ["W", "Girls"]].forEach(([sx, lab]) => {
     const rows = list.filter(a => a.s === sx).sort((x, y) => ((best(y, "LJ") || {v: 0}).v) - ((best(x, "LJ") || {v: 0}).v)); if (!rows.length) return;
-    h += '<div class="sub">' + lab + '</div><div class="scroll"><table class="wide num roster"><thead><tr><th>Athlete</th><th>Gr</th><th>LJ</th><th>TJ</th><th>HJ</th><th>100</th><th>Goals</th></tr></thead><tbody>' +
-      rows.map(a => '<tr><td>' + link(a) + '</td><td>' + esc(a.gr || "") + '</td><td>' + bd(a, "LJ") + '</td><td>' + bd(a, "TJ") + '</td><td>' + bd(a, "HJ") + '</td><td>' + bd(a, "100") + '</td><td>' +
-        esc(["LJ", "TJ", "HJ"].filter(e => best(a, e)).map(e => e + " " + jumpGoal(a, e)).join(" · ")) + '</td></tr>').join("") + '</tbody></table></div>';
+    h += '<div class="sub">' + lab + '</div><div class="scroll"><table class="wide num roster"><thead><tr><th>Athlete</th><th>Gr</th><th>LJ</th><th>TJ</th><th>HJ</th><th>100</th>' + (goalsAny() ? '<th>Goals</th>' : '') + '</tr></thead><tbody>' +
+      rows.map(a => '<tr><td>' + link(a) + '</td><td>' + esc(a.gr || "") + '</td><td>' + bd(a, "LJ") + '</td><td>' + bd(a, "TJ") + '</td><td>' + bd(a, "HJ") + '</td><td>' + bd(a, "100") + '</td>' + (goalsAny() ? '<td>' +
+        esc(goalsOn(a) ? ["LJ", "TJ", "HJ"].filter(e => best(a, e)).map(e => e + " " + jumpGoal(a, e)).join(" · ") : "") + '</td>' : '') + '</tr>').join("") + '</tbody></table></div>';
   });
   el.innerHTML = h;
 }
@@ -1408,11 +1413,11 @@ function renderAthletePage(){
   // marks
   const evs = EVENTS.map(e => e[0]).concat(["SP", "DT"]).filter(e => best(a, e));
   let h = '<section class="card"><h3>Marks</h3>';
-  if (evs.length) h += '<div class="scroll"><table class="wide num fit"><thead><tr><th>Event</th><th>Last season</th><th>PR</th><th>Goal</th></tr></thead><tbody>' + evs.map(e => {
+  if (evs.length) h += '<div class="scroll"><table class="wide num fit"><thead><tr><th>Event</th><th>Last season</th><th>PR</th>' + (goalsOn(a) ? '<th>Goal</th>' : '') + '</tr></thead><tbody>' + evs.map(e => {
     const b = best(a, e), fld = FIELD.has(e);
     let goal = (a.goals && a.goals[e]) || "";
     if (!goal) { if (e === "100" && g != null) goal = sprintGoal(a, g); else if (e === "LJ" || e === "TJ" || e === "HJ") goal = jumpGoal(a, e); }
-    return '<tr><td>' + esc(EVNAME[e] || e) + '</td><td>' + esc((a.ls && a.ls[e]) || "") + met(e, a.ls && a.ls[e]) + '</td><td>' + esc(b.d) + (fld ? ' <span class="met">' + metric(b.v) + '</span>' : '') + (b.src === "log" ? ' <span class="chip">new</span>' : '') + '</td><td>' + esc(goal) + '</td></tr>'; }).join("") + '</tbody></table></div>';
+    return '<tr><td>' + esc(EVNAME[e] || e) + '</td><td>' + esc((a.ls && a.ls[e]) || "") + met(e, a.ls && a.ls[e]) + '</td><td>' + esc(b.d) + (fld ? ' <span class="met">' + metric(b.v) + '</span>' : '') + (b.src === "log" ? ' <span class="chip">new</span>' : '') + '</td>' + (goalsOn(a) ? '<td>' + esc(goal) + '</td>' : '') + '</tr>'; }).join("") + '</tbody></table></div>';
   else h += '<div class="status">No marks yet. Log the first one below.</div>';
   h += '</section>'; if (window.JSU) h += JSU.card(a.id);
 
@@ -1954,10 +1959,6 @@ const pfD = p => DOW[p.getDay()] + ", " + fmtD(p) + (p.getFullYear() !== TODAY.g
 function goalRows(a){ const g = inGrp("sprint")(a) ? sprintGroup(a) : null;
   return EVENTS.map(e => e[0]).concat(["SP", "DT"]).filter(e => best(a, e)).map(e => { let v = (a.goals && a.goals[e]) || ""; if (!v) { if (e === "100" && g != null) v = sprintGoal(a, g); else if (e === "LJ" || e === "TJ" || e === "HJ") v = jumpGoal(a, e); }
     return v ? {e, t: evN(e, a.s) || e, v: String(v)} : null; }).filter(Boolean); }
-// Goals are off the athlete's own profile for now. They show only for the athletes listed here (athlete ids), and the list is empty.
-// The coach's pages still show goals, and nothing saved is touched.
-const GOALS_FOR = new Set([]);
-const goalsOn = a => !!a && GOALS_FOR.has(a.id);
 function goalCard(a){ const L = goalsOn(a) ? goalRows(a) : []; return L.length ? '<section class="card"><h3>Goals</h3><div class="tmday">' + L.map(r => '<div class="li"><span>' + esc(r.t) + '</span><span class="r"><b class="num">' + esc(r.v) + '</b>' + met(r.e, r.v) + '</span></div>').join("") + '</div></section>' : ""; }
 // Dual meet points. This season is added up the way Ranks > Points does. Past seasons come from the database (points_past, signed-in team only):
 // one number per season and level (Varsity, JV) for each history athlete, so they follow the athlete's history profile.
