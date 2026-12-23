@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-23.2";
+window.JAG_BUILD = "2026-12-23.3";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1954,7 +1954,11 @@ const pfD = p => DOW[p.getDay()] + ", " + fmtD(p) + (p.getFullYear() !== TODAY.g
 function goalRows(a){ const g = inGrp("sprint")(a) ? sprintGroup(a) : null;
   return EVENTS.map(e => e[0]).concat(["SP", "DT"]).filter(e => best(a, e)).map(e => { let v = (a.goals && a.goals[e]) || ""; if (!v) { if (e === "100" && g != null) v = sprintGoal(a, g); else if (e === "LJ" || e === "TJ" || e === "HJ") v = jumpGoal(a, e); }
     return v ? {e, t: evN(e, a.s) || e, v: String(v)} : null; }).filter(Boolean); }
-function goalCard(a){ const L = goalRows(a); return L.length ? '<section class="card"><h3>Goals</h3><div class="tmday">' + L.map(r => '<div class="li"><span>' + esc(r.t) + '</span><span class="r"><b class="num">' + esc(r.v) + '</b>' + met(r.e, r.v) + '</span></div>').join("") + '</div></section>' : ""; }
+// Goals are off the athlete's own profile for now. They show only for the athletes listed here (athlete ids), and the list is empty.
+// The coach's pages still show goals, and nothing saved is touched.
+const GOALS_FOR = new Set([]);
+const goalsOn = a => !!a && GOALS_FOR.has(a.id);
+function goalCard(a){ const L = goalsOn(a) ? goalRows(a) : []; return L.length ? '<section class="card"><h3>Goals</h3><div class="tmday">' + L.map(r => '<div class="li"><span>' + esc(r.t) + '</span><span class="r"><b class="num">' + esc(r.v) + '</b>' + met(r.e, r.v) + '</span></div>').join("") + '</div></section>' : ""; }
 // Dual meet points. This season is added up the way Ranks > Points does. Past seasons come from the database (points_past, signed-in team only):
 // one number per season and level (Varsity, JV) for each history athlete, so they follow the athlete's history profile.
 let PP = null, ppBusy = false, ppAt = 0;
@@ -2012,7 +2016,7 @@ function recOf(a){ const X = S.recs[a.s === "W" ? "girls" : "boys"], nm = a.n.tr
   return out; }
 // The same rows for the profile search (app/jaguars-setup.js), so Search finds everything the profile shows.
 function profMore(a){ const out = [], A = attMine(a);
-  goalRows(a).forEach(r => out.push({c: "Goals", hay: "goal goals " + r.t + " " + r.e, t: r.t, sub: "", v: esc(r.v) + met(r.e, r.v)}));
+  if (goalsOn(a)) goalRows(a).forEach(r => out.push({c: "Goals", hay: "goal goals " + r.t + " " + r.e, t: r.t, sub: "", v: esc(r.v) + met(r.e, r.v)}));
   ptsRows(a, hxOf(a)).forEach(r => out.push({c: "Dual meet points", hay: "dual meet points pts " + r.t + " " + r.sub, t: r.t, sub: r.sub, v: r.p + " pts"}));
   rsRows(a).forEach(o => out.push({c: "Sign-up answers", hay: "sign up signup answers " + o.ev.kind + " " + o.ev.title + " " + pfD(parseD(o.ev.d)) + " " + WORDS[o.ev.kind][o.x.a] + " " + (o.x.why || ""), t: o.ev.title, sub: pfD(parseD(o.ev.d)) + (o.x.why ? " · " + o.x.why : ""), v: WORDS[o.ev.kind][o.x.a]}));
   attDays(a, A).forEach(d => out.push({c: "Attendance", hay: "attendance roll " + pfD(parseD(d)) + " " + (ATTN[A[d].marks[a.id]] || ""), t: pfD(parseD(d)), sub: (A[d].times && A[d].times[a.id]) || "", v: ATTN[A[d].marks[a.id]] || ""}));
