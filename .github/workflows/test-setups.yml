@@ -27,7 +27,7 @@ jobs:
           set -uo pipefail
           if [ -n "${PATCH:-}" ]; then printf '%s' "$PATCH" | base64 -d > /tmp/candidate.diff && git apply /tmp/candidate.diff && echo "Candidate change laid over the copy" || { echo "Could not apply the change"; exit 1; }; fi
           echo "Build under test: $(cat version.json)"
-          grep -q 'goalsAny' index.html || { echo "This copy still shows goals on the coach pages; nothing to check."; exit 0; }
+          grep -q 'GP_ON' index.html || { echo "This copy is from before groups and paces were switched off; nothing to check."; exit 0; }
           mkdir -p /tmp/t && cd /tmp/t && npm init -y >/dev/null && npm i playwright-core@1.49.1 >/dev/null
           (cd "$GITHUB_WORKSPACE" && python3 -m http.server 8080 >/dev/null 2>&1 &)
           sleep 2
@@ -100,16 +100,20 @@ jobs:
               console.log('   after filling the empty row for the second athlete: ' + await grid() + ' | status ' + (await p.evaluate(() => [...document.querySelectorAll('[data-su-row="s2"] small')].map(x => x.textContent || '-').join(','))));
               await p.close();
             }
-            // coach pages with goals off: an athlete's Marks table and the Groups + paces rosters
+            // coach pages with goals off and groups + paces off: an athlete's Marks table, the Coach tools, the groups page, Results, and a sprinter's Home
             for (const width of [360, 390]) { let q = await open('ath-s1', 'dark', true, width); await head(q, 'coach athlete page, Marks table ' + width);
               console.log('   ' + (await q.evaluate(() => { const t = document.querySelector('#v-athlete section.card table'), sc = t.closest('.scroll'); return 'heads: ' + [...t.querySelectorAll('thead th')].map(x => x.textContent).join(', ') + ' | rows: ' + [...t.querySelectorAll('tbody tr')].map(r => [...r.children].map(c => c.textContent.trim()).join(' / ')).join(' ; ') + ' | cells match heads: ' + [...t.querySelectorAll('tbody tr')].every(r => r.children.length === t.querySelectorAll('thead th').length) + ' | table slides sideways: ' + (sc ? sc.scrollWidth > sc.clientWidth + 1 : 'no box') + ' | the word Goal on the page: ' + /goal/i.test(document.querySelector('#v-athlete').textContent); })));
               await pic(q, 'coach-marks-' + width, '#v-athlete section.card'); await q.close();
-              q = await open('groups', 'dark', true, width); await head(q, 'coach Groups + paces ' + width);
-              const seen = []; const np = await q.evaluate(() => document.querySelectorAll('#sg-body .pills button').length);
-              for (let i = 0; i < np; i++) { await q.evaluate(n => document.querySelectorAll('#sg-body .pills button')[n].click(), i); await q.waitForTimeout(150); seen.push(await q.evaluate(() => [...document.querySelectorAll('#v-groups table')].map(t => [...t.querySelectorAll('thead th')].map(x => x.textContent).join(',') + ' (rows ' + t.querySelectorAll('tbody tr').length + ', cells match ' + [...t.querySelectorAll('tbody tr')].every(r => r.children.length === t.querySelectorAll('thead th').length) + ')').join(' // '))); }
-              console.log('   sprint group tabs ' + np + ' | tables: ' + [...new Set(seen)].join(' || ') + ' | the word goal on the page: ' + (await q.evaluate(() => /goal/i.test(document.querySelector('#v-groups').textContent))));
-              await shot(q, 'groups-' + width); await q.close();
-              q = await open('results', 'dark', true, width); console.log('   Results page mentions goals: ' + (await q.evaluate(() => /goal/i.test(document.querySelector('#v-results').textContent)))); await q.close(); }
+              q = await open('coach', 'dark', true, width); await head(q, 'Coach tab ' + width);
+              console.log('   coach tools: ' + (await q.evaluate(() => [...document.querySelectorAll('#v-coach .tiles a.tile b')].map(x => x.textContent).join(', '))) + ' | a link to the groups page: ' + (await q.evaluate(() => !!document.querySelector('#v-coach a[href="#groups"]'))));
+              await pic(q, 'coach-tools-' + width, '#v-coach .tiles'); await q.close();
+              q = await open('groups', 'dark', true, width); await head(q, 'going straight to the groups page ' + width);
+              console.log('   ' + (await q.evaluate(() => 'groups page showing: ' + !document.getElementById('v-groups').hidden + ' | Coach tab showing: ' + !document.getElementById('v-coach').hidden + ' | address ends ' + location.hash + ' | rosters built: ' + document.querySelectorAll('#v-groups table').length))); await q.close();
+              q = await open('results', 'dark', true, width); await head(q, 'Results ' + width); console.log('   Log a result line: ' + (await q.evaluate(() => document.querySelector('#res-one .lede').textContent)) + ' | page mentions goals: ' + (await q.evaluate(() => /goal/i.test(document.querySelector('#v-results').textContent))) + ' | mentions paces: ' + (await q.evaluate(() => /\bpaces?\b/i.test(document.querySelector('#v-results').textContent)))); await q.close();
+              q = await open('athletes', 'dark', true, width); console.log('   Athletes list, first two: ' + (await q.evaluate(() => [...document.querySelectorAll('#ath-list .li')].slice(0, 2).map(x => x.textContent.replace(/\s+/g, ' ')).join(' ; ')))); await q.close();
+              q = await open('today', 'light', false, width); await head(q, 'sprinter Home ' + width);
+              console.log('   tabs: ' + (await q.evaluate(() => [...document.querySelectorAll('#td-seg a')].map(x => x.textContent).join(', '))) + ' | line under them: ' + (await q.evaluate(() => document.getElementById('td-hero').textContent)));
+              await shot(q, 'sprinter-home-' + width); await q.close(); }
             // the athlete's own page, and search
             let p = await open('me', 'light', false); await head(p, 'athlete Me');
             console.log('   cards on the athlete\'s Marks tab: ' + (await p.evaluate(() => [...document.querySelectorAll('#v-me section.card h3')].filter(h => h.offsetParent !== null).map(h => h.textContent).join(', '))) + ' | Goals card: ' + (await p.evaluate(() => [...document.querySelectorAll('#v-me section.card h3')].some(h => h.textContent === 'Goals'))));
