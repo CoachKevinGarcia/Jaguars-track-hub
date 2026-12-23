@@ -27,7 +27,7 @@ jobs:
           set -uo pipefail
           if [ -n "${PATCH:-}" ]; then printf '%s' "$PATCH" | base64 -d > /tmp/candidate.diff && git apply /tmp/candidate.diff && echo "Candidate change laid over the copy" || { echo "Could not apply the change"; exit 1; }; fi
           echo "Build under test: $(cat version.json)"
-          grep -q 'pcode' app/jaguars-setup.js || { echo "This copy does not have block codes yet; nothing to check."; exit 0; }
+          grep -q 'su-bl' app/jaguars-setup.js || { echo "This copy does not have the tighter block codes grid yet; nothing to check."; exit 0; }
           mkdir -p /tmp/t && cd /tmp/t && npm init -y >/dev/null && npm i playwright-core@1.49.1 >/dev/null
           (cd "$GITHUB_WORKSPACE" && python3 -m http.server 8080 >/dev/null 2>&1 &)
           sleep 2
@@ -39,7 +39,7 @@ jobs:
             const SET = { s1: { bl: { ff: 1, fs: 2, fg: 0, bf: 3, bs: 0, bg: 0, n: 'Left foot forward. Hips up on set.' }, rh: { l: [{ w: '4x100, leg 2', steps: '22', n: 'Takes it in the left hand, gives it with the right.' }, { w: '4x400, leg 3', steps: '18' }, { w: 'Sprint medley relay, the 200 leg', steps: '24 and a half from the triangle', n: 'Stand tall and go on the mark.' }] }, lj: { st: 1071, steps: '16', ck: 480, foot: 'L' },
                 sp: { m: 'made-up old shot', n: 'made-up old note' }, blsp: { ff: 9 } },
               s2: { bl: { ff: 2, fs: 0, fg: 0, bf: 3, bs: 1, bg: 2 }, rh: { steps: '20', n: 'Anchor, saved the first way' } }, t1: { dt: { m: 'made-up old discus' } } };
-            const COL = { athletes: { s1: A('Anastasia', 'Sampleington', 'Girls', ['Sprints', 'Relays', 'Jumps']), s2: A('Leo', 'Probe', 'Boys', ['Sprints', 'Relays']), t1: A('Max', 'Thrower', 'Boys', ['Throws']), j1: A('Zoe', 'Jumper', 'Girls', ['Jumps']) },
+            const COL = { athletes: { s1: A('Anastasia', 'Sampleington', 'Girls', ['Sprints', 'Relays', 'Jumps']), s2: A('Leo', 'Probe', 'Boys', ['Sprints', 'Relays']), t1: A('Max', 'Thrower', 'Boys', ['Throws']), j1: A('Zoe', 'Jumper', 'Girls', ['Jumps']), m1: A('Atziry', 'Melendrez', 'Girls', ['Sprints']), m2: A('Christopher', 'Villavicencio-Hernandez', 'Boys', ['Distance']), m3: A('Jun', 'Li', 'Boys', ['Sprints']) },
               setups: a.coach ? SET : { s1: SET.s1 }, guides: {} };
             const col = c => { const r = { limit: () => r, onSnapshot: cb => { setTimeout(() => cb(snap(COL[c] || {})), 0); return () => {}; }, get: async () => snap(COL[c] || {}), add: async () => ({ id: 'x' }) }; return r; };
             const db = { collection: col, doc: p => ({ onSnapshot: cb => { setTimeout(() => cb({ exists: false, data: () => null, metadata: { fromCache: false } }), 0); return () => {}; }, set: async () => {}, update: async () => {}, get: async () => ({ exists: false }) }) };
@@ -64,7 +64,7 @@ jobs:
               c.querySelectorAll('.su-sec .li').forEach(l => { const R = l.getBoundingClientRect(), a = l.children[0].getBoundingClientRect(), v = l.children[1].getBoundingClientRect(); out.push('  ' + l.textContent.replace(/\s+/g, ' ').slice(0, 70) + ' | row ' + Math.round(R.left) + '-' + Math.round(R.right) + ' h' + Math.round(R.height) + ' | label ' + Math.round(a.left) + '-' + Math.round(a.right) + ' | value ' + Math.round(v.left) + '-' + Math.round(v.right) + ' | overlap ' + (a.right > v.left + 1) + ' | outside ' + (v.right > C.right + 1)); });
               c.querySelectorAll('.su-n').forEach(n => { const R = n.getBoundingClientRect(); out.push('  note "' + n.textContent.slice(0, 50) + '" ' + Math.round(R.left) + '-' + Math.round(R.right) + ' | outside ' + (R.right > C.right + 1)); });
               return out; }, sel);
-            for (const [scheme, width] of [['light', 390], ['dark', 390], ['light', 320]]) {
+            for (const [scheme, width] of [['dark', 360], ['light', 390], ['dark', 412], ['light', 320]]) {
               const tag = scheme + '-' + width;
               // coach: an athlete's page
               let p = await open('ath-s1', scheme, true, width); await head(p, 'coach athlete page ' + tag); (await card(p, '#v-athlete .su-card')).forEach(x => console.log('   ' + x)); await pic(p, 'coach-card-' + tag, '#v-athlete .su-card');
@@ -87,6 +87,13 @@ jobs:
               const grid = () => p.evaluate(() => { const g = document.querySelector('#su-panel'), o = s => [...g.querySelector(s).options].map(x => x.textContent + (x.selected ? '*' : '')).join(' / '), sc = g.querySelector('.su-gs');
                 return 'event: ' + o('#su-gsec') + ' | group: ' + o('#su-ggrp') + ' | head: ' + [...g.querySelectorAll('.su-grid thead tr')].map(r => [...r.children].map(t => t.textContent || '-').join(',')).join(' // ') + ' | rows: ' + [...g.querySelectorAll('[data-su-row]')].map(r => r.querySelector('td').textContent + ':' + [...r.querySelectorAll('[name]')].map(i => i.value || '-').join(',')).join(' ; ') + ' | table scrolls sideways inside its box: ' + (sc ? sc.scrollWidth > sc.clientWidth + 1 : 'no table') + ' | panel side scroll ' + (g.scrollWidth > g.clientWidth + 1); });
               console.log('   ' + await grid()); await shot(p, 'grid-blocks-' + tag);
+              console.log('   block grid fit: ' + (await p.evaluate(() => { const g = document.querySelector('#su-panel'), sc = g.querySelector('.su-gs'), S = sc.getBoundingClientRect(), r = g.querySelector('[data-su-row]'), nm = r.querySelector('td').getBoundingClientRect(), ins = [...r.querySelectorAll('[name]')].map(i => i.getBoundingClientRect());
+                const heads = [...g.querySelectorAll('.su-grid thead tr + tr th')].map(t => { const R = t.getBoundingClientRect(); return t.textContent + ' ' + Math.round(R.left) + '-' + Math.round(R.right) + (t.scrollWidth > t.clientWidth + 1 ? ' CUT' : ''); });
+                const top = [...g.querySelectorAll('.su-grid thead tr:first-child th')].map(t => { const R = t.getBoundingClientRect(); return (t.textContent || '-') + ' ' + Math.round(R.left) + '-' + Math.round(R.right) + (t.scrollWidth > t.clientWidth + 1 ? ' CUT' : ''); });
+                const rowsH = [...g.querySelectorAll('[data-su-row]')].map(x => Math.round(x.getBoundingClientRect().height));
+                return 'visible box ' + Math.round(S.left) + '-' + Math.round(S.right) + ' | name column ' + Math.round(nm.left) + '-' + Math.round(nm.right) + ' | boxes ' + ins.map(R => Math.round(R.left) + '-' + Math.round(R.right) + ' h' + Math.round(R.height)).join(', ') + ' | all six pedal boxes inside the visible box: ' + (ins[5].right <= S.right + 0.5) + ' | boxes overlap the name: ' + (ins[0].left < nm.right - 0.5) + ' | top heads: ' + top.join(', ') + ' | heads: ' + heads.join(', ') + ' | row heights ' + rowsH.join(',') + ' | names spill: ' + [...g.querySelectorAll('[data-su-row] td:first-child')].some(t => t.scrollWidth > t.clientWidth + 1); })));
+              await p.evaluate(() => { const sc = document.querySelector('#su-panel .su-gs'); sc.scrollLeft = 9999; }); await p.waitForTimeout(200);
+              console.log('   slid to the right: note box ' + (await p.evaluate(() => { const sc = document.querySelector('#su-panel .su-gs').getBoundingClientRect(), n = document.querySelector('#su-panel [data-su-row] [name="bl.n"]').getBoundingClientRect(), nm = document.querySelector('#su-panel [data-su-row] td').getBoundingClientRect(); return Math.round(n.left) + '-' + Math.round(n.right) + ' inside ' + (n.right <= sc.right + 0.5 && n.left >= nm.right - 0.5) + ' | name still showing ' + (nm.left >= sc.left - 0.5); }))); await shot(p, 'grid-blocks-slid-' + tag);
               await p.selectOption('#su-gsec', 'rh'); await p.waitForTimeout(300); await head(p, 'coach Setups grid, relay handoffs ' + tag); console.log('   ' + await grid()); await shot(p, 'grid-relay-' + tag);
               await p.locator('[data-su-row="s2"] [name="rh.w"]').last().fill('4x100, leg 4'); await p.keyboard.press('Tab'); await p.waitForTimeout(400);
               console.log('   after filling the empty row for the second athlete: ' + await grid() + ' | status ' + (await p.evaluate(() => [...document.querySelectorAll('[data-su-row="s2"] small')].map(x => x.textContent || '-').join(','))));
