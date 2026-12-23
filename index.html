@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-24.1";
+window.JAG_BUILD = "2026-12-24.2";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1010,7 +1010,7 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
   <div id="res-one" class="pane">
   <section class="card">
     <h3>Log a result</h3>
-    <p class="lede">Event and date stay put after each save, so a whole test day goes in quickly. Groups and paces update from what you log.</p>
+    <p class="lede">Event and date stay put after each save, so a whole test day goes in quickly.<span id="gp-lede"> Groups and paces update from what you log.</span></p>
     <form class="form" id="res-form" autocomplete="off">
       <label>Athlete<select id="res-ath"></select></label>
       <div class="two">
@@ -1239,6 +1239,11 @@ function sprintGroup(a){
   if (t) { const c = a.s === "M" ? [26, 29] : [31, 35]; return t.v < c[0] ? 1 : t.v < c[1] ? 2 : 3; }
   return null;
 }
+// Groups + paces are off for now: the Coach tab's Groups + paces tile and page (sprint groups, distance paces, jumpers),
+// the sprint group beside the lead coach on a sprinter's Home, and the Results line that mentions them.
+// Set this to true to bring all of it back. Nothing saved is touched; marks still log as before.
+const GP_ON = false;
+if (!GP_ON) { const x = document.getElementById("gp-lede"); if (x) x.remove(); }
 // Goals are off for everybody for now: the athlete's own profile and search, the coach's athlete page, and the Groups + paces rosters.
 // They show only for the athletes listed here (athlete ids), and the list is empty. With nobody listed, the coach pages drop their Goal column.
 // Nothing saved is touched.
@@ -1281,6 +1286,7 @@ const link = a => '<a href="#ath-' + esc(a.id) + '">' + esc(a.n) + '</a>';
 /* ---------------- sprint groups ---------------- */
 let sgSel = 0;
 function renderSprintGroups(){
+  if (!GP_ON) return;
   const el = $("#sg-body"), st = statusHTML(); if (st) { el.innerHTML = st; return; }
   const by = [[], [], [], [], []];
   actives(inGrp("sprint")).forEach(a => { const g = sprintGroup(a); by[g == null ? 4 : g].push(Object.assign(a, {g})); });
@@ -1302,6 +1308,7 @@ function renderSprintGroups(){
 }
 /* ---------------- distance group ---------------- */
 function renderDistance(){
+  if (!GP_ON) return;
   const el = $("#dg-body"), st = statusHTML(); if (st) { el.innerHTML = st; return; }
   const rows = actives(inGrp("distance")).map(a => ({a, p: paces(a)})).sort((x, y) => (x.p ? x.p.t.v : 9999) - (y.p ? y.p.t.v : 9999));
   if (!rows.length) { el.innerHTML = '<div class="status">No distance runners yet. Add one under Athletes.</div>'; return; }
@@ -1312,6 +1319,7 @@ function renderDistance(){
 /* ---------------- jumpers ---------------- */
 function jumpGoal(a, ev){ if (a.goals && a.goals[ev]) return a.goals[ev]; const b = best(a, ev); if (!b) return ""; return fmtField(ev === "HJ" ? b.v + 2 : Math.round(b.v * 1.05)); }
 function renderJumpers(){
+  if (!GP_ON) return;
   const el = $("#jg-body"), st = statusHTML(); if (st) { el.innerHTML = st; return; }
   const list = actives(inGrp("jumps")); if (!list.length) { el.innerHTML = '<div class="status">No jumpers yet. Add one under Athletes.</div>'; return; }
   let h = "";
@@ -1722,7 +1730,7 @@ let tdGroup = "sprint"; try { const g0 = localStorage.getItem("jag.grp"); if (G[
 function renderToday(){
   const a = me(), g = G[tdGroup];
   $("#td-seg").innerHTML = ["sprint", "distance", "jumps", "hurdles", "relays", "throws"].map(k => GROUPS.find(g => g[0] === k)).filter(Boolean).map(g => '<a href="#" data-g="' + g[0] + '"' + ((a ? inGrp(g[0])(a) : coachMine(g[0])) ? ' class="mine"' : '') + (g[0] === tdGroup ? ' aria-current="page"' : '') + '>' + g[1] + '</a>').join("");
-  const mine = a && homeGroup(a) === tdGroup, sgi = mine && tdGroup === "sprint" ? sprintGroup(a) : null;
+  const mine = a && homeGroup(a) === tdGroup, sgi = GP_ON && mine && tdGroup === "sprint" ? sprintGroup(a) : null;
   const tl = $("#toplogo"); if (tl && !tl.dataset.on) { tl.dataset.on = "1"; const u = "url(" + LOGO_W + ")"; tl.style.webkitMaskImage = u; tl.style.maskImage = u; }
   $("#td-hero").innerHTML = (g.lead.indexOf(" and ") > 0 ? "Lead coaches: <b>" : "Lead coach: <b>") + g.lead + '</b>' + (sgi != null ? " · " + SG[sgi].n + " group" : "");
   const mon = mondayOf(TODAY), nextMon = new Date(mon), lastMon = new Date(mon); nextMon.setDate(nextMon.getDate() + 7); lastMon.setDate(lastMon.getDate() - 7);
@@ -2267,7 +2275,7 @@ function renderCoach(){
   h += '<section class="card"><h3>Approvals' + (pend.length ? " · " + pend.length : "") + '</h3>' + (pend.map(s => { const a = getA(s.a), b = best(a, s.ev), v = parseMark(s.ev, s.m), pr = b && (FIELD.has(s.ev) ? v > b.v : v < b.v);
     return '<div class="pend" data-id="' + esc(s.id) + '"><div class="li" style="padding:0;border:0;min-height:0"><span><b>' + esc(a.n) + '</b></span><span class="r">' + (s.d ? fmtD(parseD(s.d)) : "") + '</span></div><div>' + esc(evN(s.ev, a.s) || s.ev) + ' <b class="num">' + esc(s.m) + '</b>' + met(s.ev, s.m) + (pr ? ' <span class="chip">Would be a PR</span>' : '') + '<small style="display:block;color:var(--muted);font-size:13.5px">Best on record: ' + (b ? esc(b.d) : "none") + (s.note ? " · Note: " + esc(s.note) : "") + '</small></div>' +
       '<input type="text" class="fix" id="fix-' + esc(s.id) + '" value="' + esc(s.m) + '" aria-label="Corrected mark" hidden><div class="acts"><button class="btn ok small" type="button" data-act="approve">Approve</button><button class="btn ghost small" type="button" data-act="fix">Fix</button><button class="btn ghost small" type="button" data-act="dismiss">Dismiss</button></div></div>'; }).join("") || '<div class="status">Nothing waiting. Times an athlete submits show up here.</div>') + '</section>';
-  h += '<h4>Coach tools</h4><div class="tiles">' + [["roll", "Roll call", "Take roll, import, print"], ["results", "Results", "Log marks and test days"], ["athletes", "Athletes", "Roster and athlete pages"], ["groups", "Groups + paces", "Sprint groups, distance paces"], ["postplan", "Post plan", ""], ["guestset", "Guest page", ""]].concat(window.JAG && JAG.me && JAG.me.isHead ? [["dash", "Dashboard", ""]] : []).map(t => '<a class="tile" href="#' + t[0] + '"><b>' + t[1] + '</b><span>' + t[2] + '</span></a>').join("") + (window.JSU ? JSU.tile() : "") + '</div>';
+  h += '<h4>Coach tools</h4><div class="tiles">' + [["roll", "Roll call", "Take roll, import, print"], ["results", "Results", "Log marks and test days"], ["athletes", "Athletes", "Roster and athlete pages"], ["groups", "Groups + paces", "Sprint groups, distance paces"]].filter(t => GP_ON || t[0] !== "groups").concat([["postplan", "Post plan", ""], ["guestset", "Guest page", ""]]).concat(window.JAG && JAG.me && JAG.me.isHead ? [["dash", "Dashboard", ""]] : []).map(t => '<a class="tile" href="#' + t[0] + '"><b>' + t[1] + '</b><span>' + t[2] + '</span></a>').join("") + (window.JSU ? JSU.tile() : "") + '</div>';
   h += ccContacts();
   h += '<section class="card"><h3>See it as an athlete</h3><p class="lede">Opens the app the way one athlete would see it. Anything you answer or submit there is saved under their name.</p><div class="form"><label>Athlete<select id="va-sel"><option value="">Choose an athlete</option>' + actives().map(a => '<option value="' + esc(a.id) + '">' + esc(a.n) + '</option>').join("") + '</select></label><button class="btn ghost" type="button" data-vaon="1">View as this athlete</button></div></section>';
   el.innerHTML = h; if (window.JAG && JAG.fillPending) JAG.fillPending(el); if (window.JAG && JAG.fillActivity) JAG.fillActivity(el); if (window.JAG && JAG.fillCoaches) JAG.fillCoaches(el);
@@ -2387,7 +2395,8 @@ window.addEventListener("resize", fitSoon);
 try { document.fonts.ready.then(fitSoon); document.fonts.addEventListener("loadingdone", fitSoon); } catch (e) {}
 function renderCur(){ if (curView === "today" || curView === "history") renderToday(); else if (curView === "sched") renderSchedule(); else if (curView === "ranks") renderRanks(); else if (curView === "coach") renderCoach(); else if (curView === "me") renderMe(); else if (curView === "event") renderEvent(); else if (curView === "mate") renderMate(); else if (curView === "hx") renderHx(); else if (curView === "guestset") renderGuestSet(); else if (curView === "dash") renderDash(); }
 function show(name){
-  name = name || "today"; if (!ATHU()) landCoach(); if (ATHU()) { landAthlete(); if (name === "coach" || name === "athletes" || name === "results" || name === "groups" || name === "postplan" || name === "guestset" || name === "dash" || name.indexOf("ath-") === 0 || EMB.some(e => name === e || name.indexOf(e + "-") === 0)) name = "me"; }
+  name = name || "today"; if (name === "groups" && !GP_ON) { name = "coach"; try { history.replaceState(null, "", "#coach"); } catch (e) {} }
+  if (!ATHU()) landCoach(); if (ATHU()) { landAthlete(); if (name === "coach" || name === "athletes" || name === "results" || name === "groups" || name === "postplan" || name === "guestset" || name === "dash" || name.indexOf("ath-") === 0 || EMB.some(e => name === e || name.indexOf(e + "-") === 0)) name = "me"; }
   if (name !== "chat" && name.indexOf("chat-") !== 0 && window.JagChat) JagChat.hide();
   rsEdit = rsChange = clrAsk = wkRs = null; subFlash = ""; const prevView = curView, cn = profName(name); if (cn !== name) { name = cn; try { history.replaceState(null, "", "#" + name); } catch (e) {} }
   if (curView === "ranks" && (name.indexOf("tm-") === 0 || name.indexOf("hx-") === 0 || name.indexOf("ath-") === 0)) rkY = window.scrollY;
