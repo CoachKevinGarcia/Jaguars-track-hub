@@ -127,6 +127,12 @@
       '#hub .su-grid td:first-child,#hub .su-grid th:first-child{position:sticky;left:0;background:var(--card);z-index:1;white-space:nowrap;padding-left:0}#hub .su-grid td:first-child small{display:block;color:var(--muted);font-size:12.5px;min-height:1.2em}' +
       '#hub .su-grid input[type=text],#hub .su-grid select{padding:8px 6px}#hub .su-grid .w-n{width:3.4em}#hub .su-grid .w-d{width:6em}#hub .su-grid .w-s{width:9em}#hub .su-grid .w-l{width:14em}#hub .su-grid .w-f{width:5.5em}' +
       '#hub .su-gs{overflow-x:auto;-webkit-overflow-scrolling:touch}' +
+      // Block codes grid: narrow name column and one-digit boxes, so both pedals show on a phone without sliding. The note sits past the right edge.
+      '#hub .su-bl{width:calc(100% + 170px);min-width:430px}#hub .su-bl th,#hub .su-bl td{padding:3px 1px}#hub .su-bl th{text-align:center;overflow:hidden}' +
+      '#hub .su-bl thead tr + tr th{font-size:10px;letter-spacing:0;text-transform:none;font-weight:500}' +
+      '#hub .su-bl th:first-child{text-align:left}#hub .su-bl th:first-child,#hub .su-bl td:first-child{width:100%}#hub .su-bl td:first-child{white-space:normal;overflow-wrap:anywhere;font-size:14px;line-height:1.2;padding-right:6px}' +
+      '#hub .su-bl input[type=text]{width:31px;padding:7px 0;text-align:center}#hub .su-bl input.w-l{width:160px;text-align:left;padding:7px 8px}' +
+      '#hub .su-bl th.su-bk,#hub .su-bl td:nth-child(5),#hub .su-bl thead tr + tr th:nth-child(5),#hub .su-bl td:last-child,#hub .su-bl th:last-child{padding-left:9px}' +
       '#hub .su-body{font-size:15px}#hub .su-body p{margin:8px 0 0}#hub .su-body ol,#hub .su-body ul{margin:8px 0 0;padding-left:22px}#hub .su-body li{padding:2px 0}#hub .su-body h5{margin:14px 0 0;font-family:var(--display);font-weight:700;font-size:15px;letter-spacing:.08em;text-transform:uppercase}' +
       '#hub .su-gact{display:flex;gap:10px;flex-wrap:wrap}#hub .su-gact .btn{flex:1}' +
       '#hub .su-ged{margin-top:12px}' +
@@ -209,11 +215,11 @@
     const L = actives(x => !gdGrp || inGrp(gdGrp)(x));
     const opt = (v, n, cur) => '<option value="' + v + '"' + (v === cur ? " selected" : "") + '>' + esc(n) + '</option>';
     let head;
-    if (sec.t === "bl") head = '<tr><th></th><th colspan="3">Front pedal</th><th colspan="3">Back pedal</th><th></th></tr><tr><th>Athlete</th>' + F.map(f => '<th>' + f.n + '</th>').join("") + '</tr>';
+    if (sec.t === "bl") head = '<tr><th></th><th colspan="3">Front pedal</th><th colspan="3" class="su-bk">Back pedal</th><th></th></tr><tr><th>Athlete</th>' + F.map(f => '<th>' + f.n + '</th>').join("") + '</tr>';
     else head = '<tr><th>Athlete</th>' + F.map(f => '<th>' + f.n + '</th>').join("") + '</tr>';
     return '<section class="card"><div class="form" style="margin-top:0"><div class="two"><label>Event<select id="su-gsec">' + SECS.map(s => opt(s.k, s.n, sec.k)).join("") + '</select></label>' +
       '<label>Group<select id="su-ggrp">' + opt("", "All", gdGrp) + GROUPS.map(g => opt(g[0], g[1], gdGrp)).join("") + '</select></label></div></div>' +
-      (L.length ? '<div class="su-gs" style="margin-top:12px"><table class="su-grid"><thead>' + head + '</thead><tbody>' + L.map(x => { const d = setupOf(x.id)[sec.k] || {};
+      (L.length ? '<div class="su-gs" style="margin-top:12px"><table class="su-grid' + (sec.t === "bl" ? " su-bl" : "") + '"><thead>' + head + '</thead><tbody>' + L.map(x => { const d = setupOf(x.id)[sec.k] || {};
         if (sec.t === "rl") return hand(d).concat([{}]).map((e, i) => handRow(sec, x, e, !i)).join("");
         return '<tr data-su-row="' + esc(x.id) + '"><td>' + esc(x.n) + '<small></small></td>' + F.map(f => '<td>' + fieldHTML(sec, f, d[f.k]) + '</td>').join("") + '</tr>'; }).join("") + '</tbody></table></div>' : '<div class="status">Nobody</div>') + '</section>';
   }
