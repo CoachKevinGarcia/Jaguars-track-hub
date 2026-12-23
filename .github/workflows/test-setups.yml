@@ -1,4 +1,4 @@
-name: Check Setups (block setups, relay handoffs)
+name: Check Setups (block codes, relay handoffs)
 
 # Opens the app's own page in Chrome at phone width with made-up athletes and setups
 # (no sign-in, nothing sent anywhere), opens the Setup card, its edit form and the coach's
@@ -27,7 +27,7 @@ jobs:
           set -uo pipefail
           if [ -n "${PATCH:-}" ]; then printf '%s' "$PATCH" | base64 -d > /tmp/candidate.diff && git apply /tmp/candidate.diff && echo "Candidate change laid over the copy" || { echo "Could not apply the change"; exit 1; }; fi
           echo "Build under test: $(cat version.json)"
-          grep -q 'handForm' app/jaguars-setup.js || { echo "This copy does not have several relay handoffs yet; nothing to check."; exit 0; }
+          grep -q 'pcode' app/jaguars-setup.js || { echo "This copy does not have block codes yet; nothing to check."; exit 0; }
           mkdir -p /tmp/t && cd /tmp/t && npm init -y >/dev/null && npm i playwright-core@1.49.1 >/dev/null
           (cd "$GITHUB_WORKSPACE" && python3 -m http.server 8080 >/dev/null 2>&1 &)
           sleep 2
@@ -36,9 +36,9 @@ jobs:
           function mock(a) {
             const snap = o => { const docs = Object.keys(o).map(id => ({ id, data: () => o[id] })); return { docs, size: docs.length, empty: !docs.length, forEach: f => docs.forEach(f), metadata: { fromCache: false, hasPendingWrites: false } }; };
             const A = (first, last, gender, groups) => ({ first, last, gender, grade: '10', groups, pr: {} });
-            const SET = { s1: { bl: { ff: 2, fs: 1, fg: 3, bf: 3, bs: 1, bg: 2, n: 'Left foot forward. Hips up on set.' }, rh: { l: [{ w: '4x100, leg 2', steps: '22', n: 'Takes it in the left hand, gives it with the right.' }, { w: '4x400, leg 3', steps: '18' }, { w: 'Sprint medley relay, the 200 leg', steps: '24 and a half from the triangle', n: 'Stand tall and go on the mark.' }] }, lj: { st: 1071, steps: '16', ck: 480, foot: 'L' },
+            const SET = { s1: { bl: { ff: 1, fs: 2, fg: 0, bf: 3, bs: 0, bg: 0, n: 'Left foot forward. Hips up on set.' }, rh: { l: [{ w: '4x100, leg 2', steps: '22', n: 'Takes it in the left hand, gives it with the right.' }, { w: '4x400, leg 3', steps: '18' }, { w: 'Sprint medley relay, the 200 leg', steps: '24 and a half from the triangle', n: 'Stand tall and go on the mark.' }] }, lj: { st: 1071, steps: '16', ck: 480, foot: 'L' },
                 sp: { m: 'made-up old shot', n: 'made-up old note' }, blsp: { ff: 9 } },
-              s2: { rh: { steps: '20', n: 'Anchor, saved the first way' } }, t1: { dt: { m: 'made-up old discus' } } };
+              s2: { bl: { ff: 2, fs: 0, fg: 0, bf: 3, bs: 1, bg: 2 }, rh: { steps: '20', n: 'Anchor, saved the first way' } }, t1: { dt: { m: 'made-up old discus' } } };
             const COL = { athletes: { s1: A('Anastasia', 'Sampleington', 'Girls', ['Sprints', 'Relays', 'Jumps']), s2: A('Leo', 'Probe', 'Boys', ['Sprints', 'Relays']), t1: A('Max', 'Thrower', 'Boys', ['Throws']), j1: A('Zoe', 'Jumper', 'Girls', ['Jumps']) },
               setups: a.coach ? SET : { s1: SET.s1 }, guides: {} };
             const col = c => { const r = { limit: () => r, onSnapshot: cb => { setTimeout(() => cb(snap(COL[c] || {})), 0); return () => {}; }, get: async () => snap(COL[c] || {}), add: async () => ({ id: 'x' }) }; return r; };
@@ -68,7 +68,7 @@ jobs:
               const tag = scheme + '-' + width;
               // coach: an athlete's page
               let p = await open('ath-s1', scheme, true, width); await head(p, 'coach athlete page ' + tag); (await card(p, '#v-athlete .su-card')).forEach(x => console.log('   ' + x)); await pic(p, 'coach-card-' + tag, '#v-athlete .su-card');
-              console.log('   words on the page that should be gone: ' + (await p.evaluate(() => (document.querySelector('#v-athlete .su-card').textContent.match(/shot put|discus|blocks ·|made-up/gi) || []).join(',') || 'none')));
+              console.log('   words on the page that should be gone: ' + (await p.evaluate(() => (document.querySelector('#v-athlete .su-card').textContent.match(/shot put|discus|blocks ·|block setups|made-up/gi) || []).join(',') || 'none')));
               // coach: edit form
               await p.click('#v-athlete [data-su-edit]'); await p.waitForTimeout(400); await head(p, 'coach edit form ' + tag);
               console.log('   folds: ' + (await p.evaluate(() => [...document.querySelectorAll('#su-panel details')].map(d => d.querySelector('summary').textContent + (d.open ? ' (open)' : '')).join(' | '))));
