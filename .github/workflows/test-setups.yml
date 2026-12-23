@@ -27,7 +27,7 @@ jobs:
           set -uo pipefail
           if [ -n "${PATCH:-}" ]; then printf '%s' "$PATCH" | base64 -d > /tmp/candidate.diff && git apply /tmp/candidate.diff && echo "Candidate change laid over the copy" || { echo "Could not apply the change"; exit 1; }; fi
           echo "Build under test: $(cat version.json)"
-          grep -q 'su-bl' app/jaguars-setup.js || { echo "This copy does not have the tighter block codes grid yet; nothing to check."; exit 0; }
+          grep -q 'GOALS_FOR' index.html || { echo "This copy still shows Goals on the athlete's profile; nothing to check."; exit 0; }
           mkdir -p /tmp/t && cd /tmp/t && npm init -y >/dev/null && npm i playwright-core@1.49.1 >/dev/null
           (cd "$GITHUB_WORKSPACE" && python3 -m http.server 8080 >/dev/null 2>&1 &)
           sleep 2
@@ -39,8 +39,9 @@ jobs:
             const SET = { s1: { bl: { ff: 1, fs: 2, fg: 0, bf: 3, bs: 0, bg: 0, n: 'Left foot forward. Hips up on set.' }, rh: { l: [{ w: '4x100, leg 2', steps: '22', n: 'Takes it in the left hand, gives it with the right.' }, { w: '4x400, leg 3', steps: '18' }, { w: 'Sprint medley relay, the 200 leg', steps: '24 and a half from the triangle', n: 'Stand tall and go on the mark.' }] }, lj: { st: 1071, steps: '16', ck: 480, foot: 'L' },
                 sp: { m: 'made-up old shot', n: 'made-up old note' }, blsp: { ff: 9 } },
               s2: { bl: { ff: 2, fs: 0, fg: 0, bf: 3, bs: 1, bg: 2 }, rh: { steps: '20', n: 'Anchor, saved the first way' } }, t1: { dt: { m: 'made-up old discus' } } };
-            const COL = { athletes: { s1: A('Anastasia', 'Sampleington', 'Girls', ['Sprints', 'Relays', 'Jumps']), s2: A('Leo', 'Probe', 'Boys', ['Sprints', 'Relays']), t1: A('Max', 'Thrower', 'Boys', ['Throws']), j1: A('Zoe', 'Jumper', 'Girls', ['Jumps']), m1: A('Atziry', 'Melendrez', 'Girls', ['Sprints']), m2: A('Christopher', 'Villavicencio-Hernandez', 'Boys', ['Distance']), m3: A('Jun', 'Li', 'Boys', ['Sprints']) },
+            const COL0 = 0; const COL = { athletes: { s1: A('Anastasia', 'Sampleington', 'Girls', ['Sprints', 'Relays', 'Jumps']), s2: A('Leo', 'Probe', 'Boys', ['Sprints', 'Relays']), t1: A('Max', 'Thrower', 'Boys', ['Throws']), j1: A('Zoe', 'Jumper', 'Girls', ['Jumps']), m1: A('Atziry', 'Melendrez', 'Girls', ['Sprints']), m2: A('Christopher', 'Villavicencio-Hernandez', 'Boys', ['Distance']), m3: A('Jun', 'Li', 'Boys', ['Sprints']) },
               setups: a.coach ? SET : { s1: SET.s1 }, guides: {} };
+            COL.athletes.s1.pr = { '100': '13.10', LJ: '15-2' }; COL.athletes.s1.ls = { '100': '13.10' };
             const col = c => { const r = { limit: () => r, onSnapshot: cb => { setTimeout(() => cb(snap(COL[c] || {})), 0); return () => {}; }, get: async () => snap(COL[c] || {}), add: async () => ({ id: 'x' }) }; return r; };
             const db = { collection: col, doc: p => ({ onSnapshot: cb => { setTimeout(() => cb({ exists: false, data: () => null, metadata: { fromCache: false } }), 0); return () => {}; }, set: async () => {}, update: async () => {}, get: async () => ({ exists: false }) }) };
             window.claude = { use: async k => k === 'db' ? db : null };
@@ -100,10 +101,12 @@ jobs:
               await p.close();
             }
             // the athlete's own page, and search
-            let p = await open('me', 'light', false); await head(p, 'athlete Me'); (await card(p, '#v-me .su-card')).forEach(x => console.log('   ' + x)); await pic(p, 'athlete-card', '#v-me .su-card');
+            let p = await open('me', 'light', false); await head(p, 'athlete Me');
+            console.log('   cards on the athlete\'s Marks tab: ' + (await p.evaluate(() => [...document.querySelectorAll('#v-me section.card h3')].filter(h => h.offsetParent !== null).map(h => h.textContent).join(', '))) + ' | Goals card: ' + (await p.evaluate(() => [...document.querySelectorAll('#v-me section.card h3')].some(h => h.textContent === 'Goals'))));
+            await shot(p, 'athlete-me-top'); (await card(p, '#v-me .su-card')).forEach(x => console.log('   ' + x)); await pic(p, 'athlete-card', '#v-me .su-card');
             console.log('   edit button on the athlete side: ' + (await p.evaluate(() => !!document.querySelector('#v-me [data-su-edit]'))));
             await p.click('#v-me [data-su-find]'); await p.waitForTimeout(400);
-            for (const q of ['relay', 'handoff', '4x400', 'blocks', 'shot', 'discus']) { await p.fill('#su-q', q); await p.waitForTimeout(250); console.log('   search "' + q + '": ' + (await p.evaluate(() => document.querySelector('#su-res').textContent.replace(/\s+/g, ' ').slice(0, 220)))); }
+            for (const q of ['relay', 'handoff', '4x400', 'blocks', 'shot', 'discus', 'goal']) { await p.fill('#su-q', q); await p.waitForTimeout(250); console.log('   search "' + q + '": ' + (await p.evaluate(() => document.querySelector('#su-res').textContent.replace(/\s+/g, ' ').slice(0, 220)))); }
             await p.fill('#su-q', 'relay'); await p.waitForTimeout(250); await shot(p, 'athlete-search-relay'); await p.close();
             await b.close();
           })().catch(e => { console.log('TEST ERROR ' + e); process.exit(1); });
