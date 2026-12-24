@@ -68,10 +68,11 @@ jobs:
               const co = await p.evaluate(async () => { const top = () => [document.querySelector('#na-card'), [...document.querySelectorAll('#co-body h4')].find(h => /Coach tools/.test(h.textContent))].map(e => Math.round(e.getBoundingClientRect().top + scrollY)).join(','); const seen = new Set([top()]);
                 for (let i = 0; i < 6; i++) { window.__poke(); await new Promise(r => setTimeout(r, 30)); seen.add(top()); } for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 25)); seen.add(top()); }
                 const a = document.querySelector('#na-card a.nafold'), A = a && a.getBoundingClientRect(), C = document.querySelector('#na-card').getBoundingClientRect();
-                return { card: document.querySelectorAll('#co-body #jag-pending').length, tops: [...seen], line: a && a.textContent, h: A && Math.round(A.height), inside: A && A.left >= C.left && A.right <= C.right, first: (document.querySelector('#co-body').children[0] || {}).tagName }; });
+                return { card: document.querySelectorAll('#co-body #jag-pending').length, tops: [...seen], line: a && a.textContent, h: A && Math.round(A.height), inside: A && A.left >= C.left && A.right <= C.right, same: (() => { const f = e => { const c = getComputedStyle(e); return [c.fontFamily, c.fontSize, c.fontWeight, c.letterSpacing, c.textTransform, c.color].join(';'); }; return a && f(a) === f(document.querySelector('#na-card details.nafold:not(.none) > summary')); })() }; });
               note(co.card === 0, name + ' Coach tab has no Pending accounts card');
               note(co.tops.length === 1, name + ' Needs attention and Coach tools stay put through six redraws (positions seen: ' + co.tops.join(' / ') + ')');
               note(co.line === 'Pending accounts · 4' && co.h >= 44 && co.inside, name + ' Needs attention line: ' + co.line + ', ' + co.h + ' px tall, inside its card ' + co.inside);
+              note(co.same, name + ' the line is lettered like the Not cleared line above it');
               note(!(await side()), name + ' Coach tab has no side scroll');
               await pic('coach-needs-attention', '#na-card');
               // the screen
