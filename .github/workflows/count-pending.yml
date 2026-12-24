@@ -1,0 +1,40 @@
+name: Count pending account requests
+
+# Read only. Prints how many account requests are waiting on a coach and when the oldest
+# one was made. It reads no names, emails or IDs and changes nothing. Used for reminders
+# about requests that are still waiting. The query is fixed here and takes no input.
+# It runs a little before 9 AM, noon, 3 PM and 9 PM Pacific (both winter and summer time),
+# and can also be started by hand.
+# To stop it: delete this file, or disable the workflow under the repository's Actions tab.
+on:
+  schedule:
+    - cron: "45 3,4,15,16,18,19,21,22 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: qgfiswvzgtnqpzxcryic
+    steps:
+      - name: Count
+        run: |
+          # Never fails the run (a failed run would send an email): a read that did not work is printed as such.
+          cat > body.json <<'EOF'
+          {"query": "select count(*)::int as pending, to_char(min(created_at) at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') as oldest from public.signup_requests"}
+          EOF
+          code=$(curl -s -m 30 -o out.json -w "%{http_code}" -X POST \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
+            --data @body.json "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" || true)
+          n=$(jq -r 'if type == "array" then (.[0].pending | tostring) else "" end' out.json 2>/dev/null || true)
+          o=$(jq -r 'if type == "array" then (.[0].oldest // "none") else "" end' out.json 2>/dev/null || true)
+          now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          case "$n" in
+            ''|*[!0-9]*) line="PENDING read failed (HTTP ${code:-none}) read=$now" ;;
+            *) line="PENDING count=$n oldest=$o read=$now" ;;
+          esac
+          echo "$line"
+          echo "::notice title=Pending accounts::$line"
