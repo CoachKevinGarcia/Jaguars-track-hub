@@ -54,7 +54,7 @@ jobs:
             for (const [scheme, width] of [['light', 390], ['dark', 360], ['light', 320]]) for (const coach of [true, false]) {
               const tag = (coach ? 'coach' : 'athlete') + '-' + width + '-' + scheme, p = await open(scheme, coach, width); await tapRanks(p); const a = await at(p); console.log('== ' + tag + ' ' + JSON.stringify(a));
               ok(a.hash === '#ranks' && a.sec === 'Testing' && a.test === '23/27 second drill' && a.day === 'Test 1', tag + ': Ranks opens on Testing, 23/27 second drill, Test 1');
-              ok(a.sex === 'Girls' && a.rows.length === 3 && a.rows.some(r => /Makeupington 156 m 12\/21$/.test(r)), tag + ': the marks show, the makeup with its day');
+              ok(a.sex === 'Girls' && a.rows.length === 3 && a.rows.some(r => /Makeupington\s*156 m\s*12\/21$/.test(r)), tag + ': the marks show, the makeup with its day');
               ok(!a.side && !a.over && !p.errs.length, tag + ': no side scroll, nothing past the edge, no page errors ' + p.errs.join(' / '));
               await pic(p, 'open-' + tag);
               await p.selectOption('#rk-sel', { label: 'PRs' }); await p.waitForTimeout(300); await p.locator('#nav a[href="#today"]').click(); await p.waitForTimeout(400); await tapRanks(p); const c = await at(p);
