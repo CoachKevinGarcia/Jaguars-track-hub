@@ -1,0 +1,114 @@
+name: Check the Pending accounts screen at phone width
+
+# Opens the app's own page in Chrome at phone widths with a made-up coach and made-up account
+# requests. The app's real files run against a made-up data layer (no sign-in, nothing sent
+# anywhere). Prints the layout checks and pictures into this log. A failed check is printed,
+# it never fails the run.
+on:
+  push:
+    paths: [".github/workflows/test-pending-screen.yml"]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/t && cd /tmp/t && npm init -y >/dev/null && npm i playwright-core@1.49.1 >/dev/null
+          (cd "$GITHUB_WORKSPACE" && python3 -m http.server 8080 >/dev/null 2>&1 &)
+          sleep 2
+          cat > /tmp/t/check.js <<'JS'
+          const { chromium } = require('playwright-core'), fs = require('fs');
+          const DBJS = fs.readFileSync(process.env.GITHUB_WORKSPACE + '/app/jaguars-db.js', 'utf8') + '\n;window.__after && window.__after();';
+          const DATAJS = 'const W = window.__W; export const sb = W.sb, signupRequests = W.signupRequests, approveSignup = W.approveSignup, denySignup = W.denySignup, resetPassword = W.noop, dismissReset = W.noop, mySignupStatus = W.noop, signOut = W.noop;';
+          function mock(a) {
+            const wait = ms => new Promise(r => setTimeout(r, ms));
+            const W = window.__W = { noop: async () => null,
+              reqs: [['Pat', 'Waiting', 'pat.w', 9, 'M', '300101', 'person1@example.test'], ['Maria-Guadalupe', 'Longlastname-Hyphenated', 'mariaguadalupe_longname2029', 10, 'F', '300102', 'a.very.long.made.up.address.for.testing@example.test'], ['Leo', 'Sampleson', 'leo s', 12, 'M', '300200', ''], ['Robin', 'Fourth', 'robin4', 11, 'F', '', 'person4@example.test']]
+                .slice(0, a.n).map((r, i) => ({ id: '0000000' + (i + 1) + '-0000-4000-8000-000000000000', user_id: 'u' + i, first_name: r[0], last_name: r[1], username: r[2], grade: r[3], gender: r[4], student_id: r[5], email: r[6], created_at: new Date(Date.now() - (9 - i) * 3600e3).toISOString() })),
+              profiles: [{ id: 'a1', first_name: 'Mia', last_name: 'Testa', grade: 11, user_id: 'x1', role: 'athlete', username: 'Mia Testa', active: true }, { id: 'a2', first_name: 'Leo', last_name: 'Sampleson', grade: 12, user_id: null, role: 'athlete', username: 'Leo Sampleson', active: true }, { id: 'a5', first_name: 'Rosa', last_name: 'Example', grade: 10, user_id: null, role: 'athlete', username: 'Rosa Example', active: true }, { id: 'c2', first_name: 'Coach', last_name: 'Other', user_id: 'x9', role: 'coach', username: 'Coach Other', active: true }],
+              priv: [{ profile_id: 'a2', student_id: '300200', reset_asked: null }] };
+            const table = t => t === 'profiles' ? W.profiles : t === 'profile_private' ? W.priv : t === 'signup_requests' ? W.reqs : [];
+            const q = t => { let rows = table(t).slice(); const b = { select: () => b, order: () => b, limit: () => b, gte: () => b, lte: () => b, gt: () => b, lt: () => b, is: () => b, maybeSingle: () => b, single: () => b,
+              eq: (k, v) => { rows = rows.filter(r => r[k] === v); return b; }, neq: (k, v) => { rows = rows.filter(r => r[k] !== v); return b; }, in: (k, L) => { rows = rows.filter(r => L.includes(r[k])); return b; },
+              not: (k, op, v) => { if (op === 'is' && v === null) rows = rows.filter(r => r[k] != null); return b; },
+              then: (f, g) => wait(120).then(() => ({ data: rows, error: null, count: rows.length })).then(f, g) }; return b; };
+            W.sb = { from: q, rpc: async () => ({ data: null, error: null }), auth: { getSession: async () => ({ data: { session: null } }), onAuthStateChange() {} }, channel: () => ({ on() { return this; }, subscribe() { return this; } }) };
+            W.signupRequests = async () => { await wait(120); return W.reqs.map(r => Object.assign({}, r)); };
+            W.approveSignup = async (id, pid) => { await wait(250); const r = W.reqs.find(x => x.id === id); if (pid) W.profiles.find(p => p.id === pid).user_id = r.user_id; else W.profiles.push({ id: 'n' + id.slice(7, 8), first_name: r.first_name, last_name: r.last_name, grade: r.grade, user_id: r.user_id, role: 'athlete', active: true }); W.reqs = W.reqs.filter(x => x.id !== id); };
+            W.denySignup = async id => { await wait(250); W.reqs = W.reqs.filter(x => x.id !== id); };
+            window.confirm = () => true;
+            const snap = o => { const docs = Object.keys(o).map(id => ({ id, data: () => o[id] })); return { docs, size: docs.length, empty: !docs.length, forEach: f => docs.forEach(f), metadata: { fromCache: false, hasPendingWrites: false } }; };
+            const COL = { athletes: { a1: { first: 'Mia', last: 'Testa', gender: 'Girls', grade: '11', groups: ['Sprints'], pr: {} }, a2: { first: 'Leo', last: 'Sampleson', gender: 'Boys', grade: '12', groups: ['Sprints'], pr: {} } } }, live = {};
+            const col = c => { const r = { limit: () => r, onSnapshot: cb => { (live[c] = live[c] || []).push(cb); setTimeout(() => cb(snap(COL[c] || {})), 0); return () => {}; }, get: async () => snap(COL[c] || {}), add: async () => ({ id: 'x' }) }; return r; };
+            const db = { collection: col, doc: () => ({ onSnapshot: cb => { setTimeout(() => cb({ exists: false, data: () => null, metadata: { fromCache: false } }), 0); return () => {}; }, set: async () => {}, update: async () => {}, get: async () => ({ exists: false }) }) };
+            window.__poke = () => (live.athletes || []).forEach(cb => cb(snap(COL.athletes)));
+            window.__after = () => { JAG.me = { id: 'c1', username: 'Coach Test', role: 'coach', athlete: false, groups: [], isHead: false }; JAG.ready = Promise.resolve(); window.claude = { use: async k => k === 'db' ? db : null };
+              Object.assign(JAG, { history: async () => ({ a: [], m: [], r: [] }), pointsPast: async () => [], coachNames: async () => [], myRoll: async () => [], clearOf: async () => null, coachCare: undefined }); };
+          }
+          (async () => {
+            const b = await chromium.launch({ channel: 'chrome' });
+            let bad = 0; const note = (ok, m) => { if (!ok) bad++; console.log((ok ? 'PASS ' : 'FAIL ') + m); };
+            for (const [name, width, scheme] of [['390-light', 390, 'light'], ['360-dark', 360, 'dark'], ['320-light', 320, 'light']]) {
+              const p = await b.newPage({ viewport: { width, height: 800 }, deviceScaleFactor: 2, colorScheme: scheme });
+              const errs = []; p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+              await p.route(/supabase\.co|sw\.js|version\.json|app\/jaguars-(chat|push|video)\.js/, r => r.abort());
+              await p.route(/app\/jaguars-db\.js/, r => r.fulfill({ contentType: 'text/javascript', body: DBJS }));
+              await p.route(/app\/jaguars-data\.js/, r => r.fulfill({ contentType: 'text/javascript', body: DATAJS }));
+              await p.addInitScript(mock, { n: 4 });
+              const pic = async (tag, sel) => { await p.waitForTimeout(250); const c = sel ? await p.evaluate(([s, w]) => { const R = document.querySelector(s).getBoundingClientRect(); return { x: 0, y: Math.max(0, R.top + scrollY - 10), width: w, height: Math.min(R.height + 20, 1900) }; }, [sel, width]) : null;
+                const buf = await p.screenshot(Object.assign({ type: 'jpeg', quality: 55, fullPage: true }, c ? { clip: c } : {})); console.log('PIC-BEGIN ' + name + '-' + tag); console.log(buf.toString('base64').replace(/(.{120})/g, '$1\n')); console.log('PIC-END ' + name + '-' + tag); };
+              const side = () => p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+              await p.goto('http://localhost:8080/index.html#coach'); await p.waitForTimeout(1800);
+              await p.evaluate(() => { document.querySelectorAll('#jag-login').forEach(e => e.remove()); }); await p.waitForTimeout(600);
+              // Coach tab: no accounts card, and nothing above the tools moves while the page redraws six times in a row
+              const co = await p.evaluate(async () => { const top = () => [document.querySelector('#na-card'), [...document.querySelectorAll('#co-body h4')].find(h => /Coach tools/.test(h.textContent))].map(e => Math.round(e.getBoundingClientRect().top + scrollY)).join(','); const seen = new Set([top()]);
+                for (let i = 0; i < 6; i++) { window.__poke(); await new Promise(r => setTimeout(r, 30)); seen.add(top()); } for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 25)); seen.add(top()); }
+                const a = document.querySelector('#na-card a.nafold'), A = a && a.getBoundingClientRect(), C = document.querySelector('#na-card').getBoundingClientRect();
+                return { card: document.querySelectorAll('#co-body #jag-pending').length, tops: [...seen], line: a && a.textContent, h: A && Math.round(A.height), inside: A && A.left >= C.left && A.right <= C.right, first: (document.querySelector('#co-body').children[0] || {}).tagName }; });
+              note(co.card === 0, name + ' Coach tab has no Pending accounts card');
+              note(co.tops.length === 1, name + ' Needs attention and Coach tools stay put through six redraws (positions seen: ' + co.tops.join(' / ') + ')');
+              note(co.line === 'Pending accounts · 4' && co.h >= 44 && co.inside, name + ' Needs attention line: ' + co.line + ', ' + co.h + ' px tall, inside its card ' + co.inside);
+              note(!(await side()), name + ' Coach tab has no side scroll');
+              await pic('coach-needs-attention', '#na-card');
+              // the screen
+              await p.locator('#na-card a.nafold').click(); await p.waitForTimeout(900);
+              const scr = () => p.evaluate(() => { const sec = document.querySelector('#pa-body #jag-pending'), B = sec.getBoundingClientRect();
+                return { shown: !document.querySelector('#v-pending').hidden && document.querySelector('#v-coach').hidden, hash: location.hash, title: document.querySelector('#v-pending h1').textContent,
+                  rows: [...sec.querySelectorAll('.jag-req')].map(r => { const R = r.getBoundingClientRect(), spill = [...r.querySelectorAll('*')].some(c => { const q = c.getBoundingClientRect(); return q.width && (q.right > B.right + 1 || q.left < B.left - 1); }), bt = [...r.querySelectorAll('button')].map(x => Math.round(x.getBoundingClientRect().height));
+                    return { n: r.querySelector('b').textContent, top: Math.round(R.top + scrollY), h: Math.round(R.height), spill, over: r.scrollWidth > r.clientWidth + 1, bt, sel: Math.round(r.querySelector('select').getBoundingClientRect().width), pick: r.querySelector('select').selectedOptions[0].textContent }; }),
+                  text: sec.textContent.slice(0, 40), lists: document.querySelectorAll('#jag-pending').length }; });
+              let s = await scr();
+              note(s.shown && s.hash === '#pending' && s.title === 'Pending accounts', name + ' the line opens the screen (' + s.hash + ', "' + s.title + '")');
+              note(s.rows.length === 4 && s.lists === 1, name + ' four requests in one list');
+              s.rows.forEach(r => console.log('   ' + r.n + ' | top ' + r.top + ' h' + r.h + ' | outside card ' + r.spill + ' | overflow ' + r.over + ' | buttons ' + r.bt.join('/') + ' px | pick ' + r.sel + ' px wide: ' + r.pick));
+              note(s.rows.every(r => !r.spill && !r.over), name + ' every request fits inside the card');
+              note(!(await side()), name + ' screen has no side scroll');
+              await pic('screen-4');
+              // redraws leave the rows where they are
+              const before = s.rows.map(r => r.top).join(','); const moved = await p.evaluate(async () => { const top = () => [...document.querySelectorAll('#jag-pending .jag-req')].map(e => Math.round(e.getBoundingClientRect().top + scrollY)).join(','); const seen = new Set([top()]);
+                for (let i = 0; i < 6; i++) { window.__poke(); JAG.fillPending(document.querySelector('#pa-body')); await new Promise(r => setTimeout(r, 30)); seen.add(top()); } for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 25)); seen.add(top()); } return [...seen]; });
+              note(moved.length === 1 && moved[0] === before, name + ' the four requests stay put through six redraws (positions seen: ' + moved.join(' / ') + ')');
+              // approve the third (roster match by ID), deny the first
+              await p.locator('#jag-pending .jag-req').nth(2).locator('[data-jagapprove]').click(); await p.waitForTimeout(900);
+              s = await scr(); note(s.rows.map(r => r.n).join('|') === 'Pat Waiting|Maria-Guadalupe Longlastname-Hyphenated|Robin Fourth', name + ' after Approve: ' + s.rows.map(r => r.n).join('|'));
+              await p.locator('#jag-pending .jag-req').nth(0).locator('[data-jagdeny]').click(); await p.waitForTimeout(900);
+              s = await scr(); note(s.rows.length === 2, name + ' after Deny: ' + s.rows.map(r => r.n).join('|'));
+              await p.locator('a.back[href="#coach"]:visible').click(); await p.waitForTimeout(700);
+              note(await p.evaluate(() => (document.querySelector('#na-card a.nafold') || {}).textContent) === 'Pending accounts · 2', name + ' back on Coach the count reads 2');
+              await p.locator('#na-card a.nafold').click(); await p.waitForTimeout(700);
+              for (let i = 0; i < 2; i++) { await p.locator('#jag-pending .jag-req').nth(0).locator('[data-jagapprove]').click(); await p.waitForTimeout(900); }
+              s = await scr(); note(s.rows.length === 0 && s.text === 'Nothing waiting.', name + ' with none left the screen reads: ' + s.text);
+              await pic('screen-empty');
+              await p.locator('a.back[href="#coach"]:visible').click(); await p.waitForTimeout(700);
+              note(await p.evaluate(() => !document.querySelector('#na-card a.nafold') && (document.querySelector('#na-card details[data-nak="pen"] > summary') || {}).textContent) === 'Pending accounts · 0', name + ' Coach line with none waiting: Pending accounts · 0');
+              note(!errs.length, name + ' no page errors ' + errs.join(' | '));
+              await p.close();
+            }
+            await b.close(); console.log(bad ? bad + ' CHECKS FAILED' : 'ALL CHECKS PASSED');
+          })();
+          JS
+          node /tmp/t/check.js

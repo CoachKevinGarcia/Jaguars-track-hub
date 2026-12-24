@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-24.2";
+window.JAG_BUILD = "2026-12-24.3";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -447,6 +447,11 @@ window.JAG_BUILD = "2026-12-24.2";
 #hub .nafold.none > summary{pointer-events:none;color:var(--muted)}
 #hub .nafold.none > summary::after{content:""}
 #hub .nafold > .nalist{max-height:320px;overflow:auto;padding-bottom:6px}
+#hub a.nafold{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;min-height:44px;font-weight:600;font-size:15.5px;color:inherit;text-decoration:none}
+#hub a.nafold::after{content:"\203A";font-family:var(--body);font-weight:500;font-size:24px;line-height:1;color:var(--muted)}
+#hub .jag-req{padding:12px 0;border-top:1px solid rgba(127,127,127,.25)}
+#hub #jag-pending .jag-req:first-child{border-top:0;padding-top:0}
+#hub #jag-pending .jag-req:last-child{padding-bottom:0}
 #hub .seg.wrapseg{flex-wrap:wrap}
 #hub .seg.wrapseg a{flex:1 0 30%;font-size:14.5px;padding:9px 4px}
 #hub .rank{display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:center;padding:10px 8px;border-top:1px solid var(--line);font-size:16px;min-height:46px}
@@ -785,7 +790,7 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
 #hub #v-guest .gstaff{order:1}
 @media (min-width:760px){
   #hub .wrap{max-width:960px}
-  body:not(.jag-guest) #hub .wrap:has(> :is(#v-chat,#v-postplan,#v-guestset):not([hidden])){max-width:760px}
+  body:not(.jag-guest) #hub .wrap:has(> :is(#v-chat,#v-postplan,#v-guestset,#v-pending):not([hidden])){max-width:760px}
   #hub #td-seg a{flex:1 1 0}
   #hub #td-body,#hub #v-guest .gcols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:14px;align-items:start}
   #hub .tdl,#hub .tdr,#hub #v-guest .gcol{display:flex;flex-direction:column;gap:14px;min-width:0}
@@ -1043,6 +1048,12 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
   <div id="gs-body" class="pane"></div>
 </section>
 
+<section class="view" id="v-pending" hidden>
+  <a class="back" href="#coach">&lsaquo; Coach</a>
+  <header class="top"><h1>Pending accounts</h1><span></span></header>
+  <div id="pa-body" class="pane"></div>
+</section>
+
 <!-- ===================== RELAYS ===================== -->
 <section class="view" id="v-relays" hidden>
   <a class="back" href="#coach">&lsaquo; Coach</a>
@@ -1134,7 +1145,7 @@ body.jag-guest #hub #v-guest[hidden]{display:flex!important}
 </div>
 
 <nav id="nav" aria-label="Main"></nav>
-<script src="app/jaguars-db.js?v=22"></script>
+<script src="app/jaguars-db.js?v=23"></script>
 <script type="module" src="app/jaguars-chat.js?v=11"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1497,7 +1508,7 @@ function renderRelays(){
 
 /* ---------------- render + data wiring ---------------- */
 let raf = 0;
-function renderData(){ if (raf) return; raf = requestAnimationFrame(() => { raf = 0; renderSprintGroups(); renderDistance(); renderJumpers(); renderAthletes(); renderResults(); renderSheet(); renderRelays(); renderAthletePage(); const f = document.activeElement, busy = f && /^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName) && f.closest("#v-today,#v-sched,#v-event,#v-ranks,#v-me,#v-coach,#v-guestset,#v-dash"); if (!busy) renderCur(); renderNav(); }); }
+function renderData(){ if (raf) return; raf = requestAnimationFrame(() => { raf = 0; renderSprintGroups(); renderDistance(); renderJumpers(); renderAthletes(); renderResults(); renderSheet(); renderRelays(); renderAthletePage(); const f = document.activeElement, busy = f && /^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName) && f.closest("#v-today,#v-sched,#v-event,#v-ranks,#v-me,#v-coach,#v-guestset,#v-dash,#v-pending"); if (!busy) renderCur(); renderNav(); }); }
 function initData(){
   if (!window.claude || !window.claude.use) { S.err = "none"; renderData(); return; }
   const timer = setTimeout(() => { if (!S.loaded) { S.slow = true; renderData(); } }, 10000);
@@ -2278,7 +2289,7 @@ function renderCoach(){
   h += '<h4>Coach tools</h4><div class="tiles">' + [["roll", "Roll call", "Take roll, import, print"], ["results", "Results", "Log marks and test days"], ["athletes", "Athletes", "Roster and athlete pages"], ["groups", "Groups + paces", "Sprint groups, distance paces"]].filter(t => GP_ON || t[0] !== "groups").concat([["postplan", "Post plan", ""], ["guestset", "Guest page", ""]]).concat(window.JAG && JAG.me && JAG.me.isHead ? [["dash", "Dashboard", ""]] : []).map(t => '<a class="tile" href="#' + t[0] + '"><b>' + t[1] + '</b><span>' + t[2] + '</span></a>').join("") + (window.JSU ? JSU.tile() : "") + '</div>';
   h += ccContacts();
   h += '<section class="card"><h3>See it as an athlete</h3><p class="lede">Opens the app the way one athlete would see it. Anything you answer or submit there is saved under their name.</p><div class="form"><label>Athlete<select id="va-sel"><option value="">Choose an athlete</option>' + actives().map(a => '<option value="' + esc(a.id) + '">' + esc(a.n) + '</option>').join("") + '</select></label><button class="btn ghost" type="button" data-vaon="1">View as this athlete</button></div></section>';
-  el.innerHTML = h; if (window.JAG && JAG.fillPending) JAG.fillPending(el); if (window.JAG && JAG.fillActivity) JAG.fillActivity(el); if (window.JAG && JAG.fillCoaches) JAG.fillCoaches(el);
+  el.innerHTML = h; if (window.JAG && JAG.fillResets) JAG.fillResets(el); if (window.JAG && JAG.fillActivity) JAG.fillActivity(el); if (window.JAG && JAG.fillCoaches) JAG.fillCoaches(el);
 }
 
 /* ---------------- coaches: needs attention ---------------- */
@@ -2302,7 +2313,14 @@ function naCard(){ naLoad(); if (viewAs || !(window.JAG && JAG.attention)) retur
   return '<section class="card" id="na-card"><h3>Needs attention</h3>' +
     fold("clr", "Not cleared", clr && clr.map(o => row(nm(o.a), o.s))) +
     fold("mis", "Missed practice", mis.map(o => row(nm(o.a), ATTN.A + " " + o.n))) +
-    fold("pen", "Pending accounts", pen && pen.map(r => row(esc(r.n), r.at ? fmtD(new Date(r.at)) : ""))) + '</section>'; }
+    (pen && pen.length ? '<a class="nafold" href="#pending">Pending accounts · ' + pen.length + '</a>' : fold("pen", "Pending accounts", pen && [])) + '</section>'; }
+
+/* ---------------- coaches: pending accounts, on a screen of their own ---------------- */
+// The list is drawn by JAG.fillPending (app/jaguars-db.js), which only touches the screen when the list itself changed.
+// While the screen is open it looks again every 30 seconds; the count on the Coach tab follows what it read.
+let paTimer = 0;
+function renderPending(){ const el = $("#pa-body"); if (!el || !(window.JAG && JAG.fillPending)) return; JAG.fillPending(el);
+  if (!paTimer) paTimer = setInterval(() => { if (curView === "pending" && document.visibilityState === "visible") JAG.fillPending(el); }, 30000); }
 document.addEventListener("toggle", e => { const d = e.target; if (d && d.matches && d.matches("details.nafold")) naOpen[d.dataset.nak] = d.open; }, true);
 
 /* ---------------- coaches: emergency contacts and birthdays ---------------- */
@@ -2376,8 +2394,8 @@ const LABEL = {today: "Home", sched: "Schedule", ranks: "Ranks", me: "Me", coach
 let curView = "today", curSec = "today";
 function renderNav(){ const last = viewAs ? "me" : "coach", np = S.subs.filter(s => s.status !== "dismissed").length;
   const cu = window.JagChat ? JagChat.unread() : 0; $("#nav").innerHTML = ["today", "sched", "ranks", last, "chat"].map(k => '<a href="#' + k + '"' + (k === curSec || (curSec === "coach" && k === "me") || (curSec === "me" && k === "coach") ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[k] + '</svg><span>' + LABEL[k] + '</span>' + (k === "coach" && np ? '<span class="badge">' + np + '</span>' : '') + (k === "chat" && cu ? '<span class="badge">' + (cu > 99 ? "99+" : cu) + '</span>' : '') + '</a>').join(""); }
-window.JAGHUB = { renderNav: () => renderNav() };
-const TOPV = ["today", "sched", "ranks", "coach", "me"], SUBV = ["athletes", "results", "groups", "history", "postplan", "guestset", "dash"], EMB = ["roll"];
+window.JAGHUB = { renderNav: () => renderNav(), naPending: L => { if (NA && Array.isArray(L)) NA.pending = L; } };
+const TOPV = ["today", "sched", "ranks", "coach", "me"], SUBV = ["athletes", "results", "groups", "history", "postplan", "guestset", "dash", "pending"], EMB = ["roll"];
 function fitDay(){ fitObs.disconnect();
   $$(".card.rsv.practice .rs-head.daycard > b").forEach(b => { const dy = b.querySelector(".dyf"); if (!dy) return;
     dy.textContent = dy.dataset.f; b.style.fontSize = ""; b.style.display = "block"; b.style.whiteSpace = "nowrap";
@@ -2393,10 +2411,10 @@ let fitT = 0; const fitSoon = () => { cancelAnimationFrame(fitT); fitT = request
 const fitRoot = document.getElementById("hub") || document.body, fitOpt = { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] }, fitObs = new MutationObserver(fitSoon); fitObs.observe(fitRoot, fitOpt);
 window.addEventListener("resize", fitSoon);
 try { document.fonts.ready.then(fitSoon); document.fonts.addEventListener("loadingdone", fitSoon); } catch (e) {}
-function renderCur(){ if (curView === "today" || curView === "history") renderToday(); else if (curView === "sched") renderSchedule(); else if (curView === "ranks") renderRanks(); else if (curView === "coach") renderCoach(); else if (curView === "me") renderMe(); else if (curView === "event") renderEvent(); else if (curView === "mate") renderMate(); else if (curView === "hx") renderHx(); else if (curView === "guestset") renderGuestSet(); else if (curView === "dash") renderDash(); }
+function renderCur(){ if (curView === "today" || curView === "history") renderToday(); else if (curView === "sched") renderSchedule(); else if (curView === "ranks") renderRanks(); else if (curView === "coach") renderCoach(); else if (curView === "me") renderMe(); else if (curView === "event") renderEvent(); else if (curView === "mate") renderMate(); else if (curView === "hx") renderHx(); else if (curView === "guestset") renderGuestSet(); else if (curView === "dash") renderDash(); else if (curView === "pending") renderPending(); }
 function show(name){
   name = name || "today"; if (name === "groups" && !GP_ON) { name = "coach"; try { history.replaceState(null, "", "#coach"); } catch (e) {} }
-  if (!ATHU()) landCoach(); if (ATHU()) { landAthlete(); if (name === "coach" || name === "athletes" || name === "results" || name === "groups" || name === "postplan" || name === "guestset" || name === "dash" || name.indexOf("ath-") === 0 || EMB.some(e => name === e || name.indexOf(e + "-") === 0)) name = "me"; }
+  if (!ATHU()) landCoach(); if (ATHU()) { landAthlete(); if (name === "coach" || name === "athletes" || name === "results" || name === "groups" || name === "postplan" || name === "guestset" || name === "dash" || name === "pending" || name.indexOf("ath-") === 0 || EMB.some(e => name === e || name.indexOf(e + "-") === 0)) name = "me"; }
   if (name !== "chat" && name.indexOf("chat-") !== 0 && window.JagChat) JagChat.hide();
   rsEdit = rsChange = clrAsk = wkRs = null; subFlash = ""; const prevView = curView, cn = profName(name); if (cn !== name) { name = cn; try { history.replaceState(null, "", "#" + name); } catch (e) {} }
   if (curView === "ranks" && (name.indexOf("tm-") === 0 || name.indexOf("hx-") === 0 || name.indexOf("ath-") === 0)) rkY = window.scrollY;

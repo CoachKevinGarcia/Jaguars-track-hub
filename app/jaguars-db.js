@@ -526,24 +526,27 @@
     placeAct(el, actHtml);
   };
 
-  /* ===================== any coach: accounts waiting for approval (on the Coach page) ===================== */
+  /* ===================== any coach: accounts waiting for approval (on their own screen, #pending) ===================== */
+  // The screen is only touched when the list itself changed, so nothing moves while a coach is working down it.
+  // Only the newest read is used, a roster pick the coach made is kept, and a request that was just handled stays gone.
+  let penSeq = 0; const penGone = new Set(), penBusy = new Set();
   JAG.fillPending = async el => {
     if (!el || !JAG.me || JAG.me.athlete) return;
+    const seq = ++penSeq;
     const J = await LIB;
-    const [reqs, { data: ps }, { data: pp }] = await Promise.all([
-      J.signupRequests().catch(() => []),
+    const [all, { data: ps }, { data: pp }] = await Promise.all([
+      J.signupRequests().catch(() => null),
       J.sb.from("profiles").select("id, first_name, last_name, grade, user_id").eq("role", "athlete"),
       J.sb.from("profile_private").select("profile_id, student_id")
     ]);
-    const old = el.querySelector("#jag-pending"); if (old) old.remove();
-    await fillResets(J, el);
-    if (!reqs.length || !document.body.contains(el)) return;
+    if (seq !== penSeq || !all || !document.body.contains(el)) return;
+    const reqs = all.filter(r => !penGone.has(r.id));
+    try { if (window.JAGHUB && window.JAGHUB.naPending) window.JAGHUB.naPending(reqs.map(r => ({ n: ((r.first_name || "") + " " + (r.last_name || "")).trim(), at: r.created_at || "" }))); } catch (_) {}
     const sid = {}; (pp || []).forEach(r => { if (r.student_id) sid[r.profile_id] = String(r.student_id).trim().toLowerCase(); });
     const nm = (a, b) => ((a || "") + " " + (b || "")).trim().toLowerCase().replace(/\s+/g, " ");
     const roster = (ps || []).slice().sort((a, b) => nm(a.last_name, a.first_name).localeCompare(nm(b.last_name, b.first_name)));
     const gl = { M: "Boys", F: "Girls" };
-    const sec = document.createElement("section"); sec.className = "card"; sec.id = "jag-pending";
-    sec.innerHTML = "<h3>Pending accounts</h3>" + reqs.map(r => {
+    const html = reqs.map(r => {
       const id = String(r.student_id || "").trim().toLowerCase(), n = nm(r.first_name, r.last_name);
       // already on the team: same student ID, or the same name (an athlete with a login can't be linked, only shown)
       const same = roster.filter(a => (id && sid[a.id] === id) || nm(a.first_name, a.last_name) === n);
@@ -552,32 +555,47 @@
       const opts = '<option value="">New athlete</option>' + roster.filter(a => !a.user_id || same.includes(a)).map(a => '<option value="' + a.id + '"' +
         (a.user_id ? " disabled" : match && match.id === a.id ? " selected" : "") + ">" +
         escH(((a.first_name || "") + " " + (a.last_name || "")).trim()) + (a.grade ? " (" + a.grade + ")" : "") + (sid[a.id] && sid[a.id] === id ? " ID match" : "") + (a.user_id ? ", has a login" : "") + "</option>").join("");
-      return '<div class="jag-req" data-req="' + r.id + '" data-dup="' + (same.length ? (same.some(a => a.user_id) ? "login" : "team") : "") + '" data-name="' + escH(same.length ? ((same[0].first_name || "") + " " + (same[0].last_name || "")).trim() : "") + '" style="padding:10px 0;border-top:1px solid rgba(127,127,127,.25)">' +
+      return '<div class="jag-req" data-req="' + r.id + '" data-dup="' + (same.length ? (same.some(a => a.user_id) ? "login" : "team") : "") + '" data-name="' + escH(same.length ? ((same[0].first_name || "") + " " + (same[0].last_name || "")).trim() : "") + '">' +
         "<div><b>" + escH(r.first_name + " " + r.last_name) + "</b></div>" +
-        '<div style="font-size:13px;opacity:.75">' + escH([r.username, r.grade ? "Grade " + r.grade : "", gl[r.gender] || "", r.student_id ? "ID " + r.student_id : "", r.email].filter(Boolean).join(" · ")) + "</div>" +
+        '<div style="font-size:13px;opacity:.75;overflow-wrap:anywhere">' + escH([r.username, r.grade ? "Grade " + r.grade : "", gl[r.gender] || "", r.student_id ? "ID " + r.student_id : "", r.email].filter(Boolean).join(" · ")) + "</div>" +
         '<select aria-label="Roster match" style="width:100%;margin:8px 0;font:inherit;padding:6px">' + opts + "</select>" +
         '<button class="btn small" type="button" data-jagapprove="' + r.id + '">Approve</button> ' +
         '<button class="btn ghost small" type="button" data-jagdeny="' + r.id + '">Deny</button></div>';
-    }).join("");
-    el.prepend(sec);
+    }).join("") || '<div class="status">Nothing waiting.</div>';
+    let sec = el.querySelector("#jag-pending");
+    if (sec && sec._h === html) return;                                             // nothing changed: leave the screen alone
+    const f = document.activeElement;
+    if (sec && f && f.tagName === "SELECT" && sec.contains(f)) return;            // a roster pick is open: the next look catches up
+    if (!sec) { sec = document.createElement("section"); sec.className = "card"; sec.id = "jag-pending"; el.appendChild(sec); }
+    const picked = {}; sec.querySelectorAll(".jag-req").forEach(d => { const q = d.querySelector("select"); if (q && d.dataset.touched) picked[d.dataset.req] = q.value; });
+    sec._h = html; sec.innerHTML = html;
+    sec.querySelectorAll(".jag-req").forEach(d => {
+      const k = d.dataset.req, q = d.querySelector("select");
+      if (k in picked && [...q.options].some(o => o.value === picked[k] && !o.disabled)) { q.value = picked[k]; d.dataset.touched = "1"; }
+      if (penBusy.has(k)) d.querySelectorAll("button").forEach(b => { b.disabled = true; });
+    });
+    sec.onchange = e => { const d = e.target.closest && e.target.closest(".jag-req"); if (d) d.dataset.touched = "1"; };
     sec.onclick = async e => {
       const b = e.target.closest("[data-jagapprove],[data-jagdeny]"); if (!b) return;
-      const row = b.closest(".jag-req");
+      const row = b.closest(".jag-req"), rid = row.dataset.req, off = v => { const d = sec.querySelector('.jag-req[data-req="' + rid + '"]'); if (d) d.querySelectorAll("button").forEach(x => { x.disabled = v; }); };
       try {
         if (b.dataset.jagdeny) {
           if (!confirm("Deny this account?")) return;
-          b.disabled = true; await J.denySignup(b.dataset.jagdeny);
+          penBusy.add(rid); off(true); await J.denySignup(rid);
         } else {
           const pick = row.querySelector("select").value || null;
           if (!pick && row.dataset.dup && !confirm(row.dataset.name + (row.dataset.dup === "login" ? " is already on the team and has a login." : " is already on the team.") + " Add them again as a new athlete?")) return;
-          b.disabled = true; await J.approveSignup(b.dataset.jagapprove, pick);
-          return JAG.fillPending(el);   // read the roster again, so a second request from the same athlete sees this one
+          penBusy.add(rid); off(true); await J.approveSignup(rid, pick);
         }
-        row.remove();
-        if (!sec.querySelector(".jag-req")) sec.remove();
-      } catch (x) { b.disabled = false; alert(x.message); }
+        penBusy.delete(rid); penGone.add(rid);
+        const d = sec.querySelector('.jag-req[data-req="' + rid + '"]'); if (d) d.remove(); sec._h = "";
+        if (!sec.querySelector(".jag-req")) sec.innerHTML = '<div class="status">Nothing waiting.</div>';
+        return JAG.fillPending(el);   // read the roster again, so a second request from the same athlete sees this one
+      } catch (x) { penBusy.delete(rid); off(false); alert(x.message); }
     };
   };
+  // The Coach page still shows forgot-password requests at its top.
+  JAG.fillResets = async el => { if (!el || !JAG.me || JAG.me.athlete) return; return fillResets(await LIB, el); };
 
   /* ===================== any coach: forgot-password requests (on the Coach page) ===================== */
   async function fillResets(J, el) {
@@ -592,6 +610,7 @@
       return '<div class="jag-rs" style="padding:10px 0;border-top:1px solid rgba(127,127,127,.25)"><div><b>' + escH(((p.first_name || "") + " " + (p.last_name || "")).trim()) + '</b></div>' +
         '<div style="font-size:13px;opacity:.75">' + escH([p.username, p.grade ? "Grade " + p.grade : "", t.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" })].filter(Boolean).join(" · ")) + '</div>' +
         '<div style="margin-top:8px"><button class="btn small" type="button" data-rsreset="' + p.id + '">Reset password</button> <button class="btn ghost small" type="button" data-rsdismiss="' + p.id + '">Dismiss</button></div></div>'; }).join("");
+    const twin = el.querySelector("#jag-resets"); if (twin) twin.remove();   // two reads at once: keep one card
     el.prepend(sec);
     sec.onclick = async e => {
       const b = e.target.closest("[data-rsreset],[data-rsdismiss]"); if (!b) return;
