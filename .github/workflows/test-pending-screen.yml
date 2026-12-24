@@ -65,19 +65,19 @@ jobs:
               await p.goto('http://localhost:8080/index.html#coach'); await p.waitForTimeout(1800);
               await p.evaluate(() => { document.querySelectorAll('#jag-login').forEach(e => e.remove()); }); await p.waitForTimeout(600);
               // Coach tab: no accounts card, and nothing above the tools moves while the page redraws six times in a row
-              const co = await p.evaluate(async () => { const top = () => [document.querySelector('#na-card'), [...document.querySelectorAll('#co-body h4')].find(h => /Coach tools/.test(h.textContent))].map(e => Math.round(e.getBoundingClientRect().top + scrollY)).join(','); const seen = new Set([top()]); const ab = new Set(), above = () => { const out = []; for (const c of document.querySelector('#co-body').children) { if (c.id === 'na-card') break; out.push((c.id || c.className || c.tagName) + ' h' + Math.round(c.getBoundingClientRect().height) + ' ' + c.textContent.replace(/\s+/g, ' ').slice(0, 40)); } ab.add(out.join(' || ') + ' || fonts ' + [...document.fonts].filter(f => f.status === 'loaded').length); }; above();
+              const co = await p.evaluate(async () => { const top = () => [document.querySelector('#pa-alert'), document.querySelector('#na-card'), [...document.querySelectorAll('#co-body h4')].find(h => /Coach tools/.test(h.textContent))].map(e => Math.round(e.getBoundingClientRect().top + scrollY)).join(','); const seen = new Set([top()]); const ab = new Set(), above = () => { const out = []; for (const c of document.querySelector('#co-body').children) { if (c.id === 'na-card') break; out.push((c.id || c.className || c.tagName) + ' h' + Math.round(c.getBoundingClientRect().height) + ' ' + c.textContent.replace(/\s+/g, ' ').slice(0, 40)); } ab.add(out.join(' || ') + ' || fonts ' + [...document.fonts].filter(f => f.status === 'loaded').length); }; above();
                 for (let i = 0; i < 6; i++) { window.__poke(); await new Promise(r => setTimeout(r, 30)); seen.add(top()); above(); } for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 25)); seen.add(top()); above(); }
-                const a = document.querySelector('#na-card a.nafold'), A = a && a.getBoundingClientRect(), C = document.querySelector('#na-card').getBoundingClientRect();
-                return { above: [...ab], card: document.querySelectorAll('#co-body #jag-pending').length, tops: [...seen], line: a && a.textContent, h: A && Math.round(A.height), inside: A && A.left >= C.left && A.right <= C.right, same: (() => { const f = e => { const c = getComputedStyle(e); return [c.fontFamily, c.fontSize, c.fontWeight, c.letterSpacing, c.textTransform, c.color].join(';'); }; return a && f(a) === f(document.querySelector('#na-card details.nafold:not(.none) > summary')); })() }; });
+                const a = document.querySelector('#co-body #pa-alert'), A = a && a.getBoundingClientRect(), C = document.querySelector('#co-body').getBoundingClientRect();
+                return { above: [...ab], card: document.querySelectorAll('#co-body #jag-pending').length, tops: [...seen], alerts: document.querySelectorAll('#co-body #pa-alert').length, line: a && a.querySelector('b').textContent, num: a && a.querySelector('.pabadge').textContent, na: document.querySelector('#na-card').textContent.replace(/\s+/g, ' ').trim(), h: A && Math.round(A.height), inside: A && A.left >= C.left && A.right <= C.right, y: A && Math.round(A.top + scrollY) }; });
               if (co.above.length > 1) co.above.forEach(x => console.log('   ABOVE ' + x));
               note(co.card === 0, name + ' Coach tab has no Pending accounts card');
-              note(co.tops.length === 1, name + ' Needs attention and Coach tools stay put through six redraws (positions seen: ' + co.tops.join(' / ') + ')');
-              note(co.line === 'Pending accounts · 4' && co.h >= 44 && co.inside, name + ' Needs attention line: ' + co.line + ', ' + co.h + ' px tall, inside its card ' + co.inside);
-              note(co.same, name + ' the line is lettered like the Not cleared line above it');
+              note(co.tops.length === 1, name + ' the alert, Needs attention and Coach tools stay put through six redraws (positions seen: ' + co.tops.join(' / ') + ')');
+              note(co.alerts === 1 && co.line === 'Pending accounts' && co.num === '4' && co.h >= 44 && co.inside, name + ' one alert: ' + co.line + ' ' + co.num + ', ' + co.h + ' px tall, ' + co.y + ' px from the top, inside the page ' + co.inside);
+              note(!/Pending/i.test(co.na), name + ' Needs attention has no Pending accounts line (' + co.na + ')');
               note(!(await side()), name + ' Coach tab has no side scroll');
-              await pic('coach-needs-attention', '#na-card');
+              await pic('coach-alert', '#pa-alert');
               // the screen
-              await p.locator('#na-card a.nafold').click(); await p.waitForTimeout(900);
+              await p.locator('#pa-alert').click(); await p.waitForTimeout(900);
               const scr = () => p.evaluate(() => { const sec = document.querySelector('#pa-body #jag-pending'), B = sec.getBoundingClientRect();
                 return { shown: !document.querySelector('#v-pending').hidden && document.querySelector('#v-coach').hidden, hash: location.hash, title: document.querySelector('#v-pending h1').textContent,
                   rows: [...sec.querySelectorAll('.jag-req')].map(r => { const R = r.getBoundingClientRect(), spill = [...r.querySelectorAll('*')].some(c => { const q = c.getBoundingClientRect(); return q.width && (q.right > B.right + 1 || q.left < B.left - 1); }), bt = [...r.querySelectorAll('button')].map(x => Math.round(x.getBoundingClientRect().height));
@@ -100,13 +100,13 @@ jobs:
               await p.locator('#jag-pending .jag-req').nth(0).locator('[data-jagdeny]').click(); await p.waitForTimeout(900);
               s = await scr(); note(s.rows.length === 2, name + ' after Deny: ' + s.rows.map(r => r.n).join('|'));
               await p.locator('a.back[href="#coach"]:visible').click(); await p.waitForTimeout(700);
-              note(await p.evaluate(() => (document.querySelector('#na-card a.nafold') || {}).textContent) === 'Pending accounts · 2', name + ' back on Coach the count reads 2');
-              await p.locator('#na-card a.nafold').click(); await p.waitForTimeout(700);
+              note(await p.evaluate(() => (document.querySelector('#pa-alert .pabadge') || {}).textContent) === '2', name + ' back on Coach the alert reads 2');
+              await p.locator('#pa-alert').click(); await p.waitForTimeout(700);
               for (let i = 0; i < 2; i++) { await p.locator('#jag-pending .jag-req').nth(0).locator('[data-jagapprove]').click(); await p.waitForTimeout(900); }
               s = await scr(); note(s.rows.length === 0 && s.text === 'Nothing waiting.', name + ' with none left the screen reads: ' + s.text);
               await pic('screen-empty');
               await p.locator('a.back[href="#coach"]:visible').click(); await p.waitForTimeout(700);
-              note(await p.evaluate(() => !document.querySelector('#na-card a.nafold') && (document.querySelector('#na-card details[data-nak="pen"] > summary') || {}).textContent) === 'Pending accounts · 0', name + ' Coach line with none waiting: Pending accounts · 0');
+              note(await p.evaluate(() => !document.querySelector('#pa-alert') && !/Pending accounts/i.test(document.querySelector('#co-body').textContent)), name + ' with none waiting the Coach tab has no alert');
               note(!errs.length, name + ' no page errors ' + errs.join(' | '));
               await p.close();
             }

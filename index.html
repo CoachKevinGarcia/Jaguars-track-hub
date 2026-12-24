@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-24.4";
+window.JAG_BUILD = "2026-12-24.5";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -447,8 +447,9 @@ window.JAG_BUILD = "2026-12-24.4";
 #hub .nafold.none > summary{pointer-events:none;color:var(--muted)}
 #hub .nafold.none > summary::after{content:""}
 #hub .nafold > .nalist{max-height:320px;overflow:auto;padding-bottom:6px}
-#hub a.nafold{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;min-height:44px;font-family:var(--display);font-weight:600;font-size:15.5px;letter-spacing:.1em;text-transform:uppercase;color:inherit;text-decoration:none}
-#hub a.nafold::after{content:"\203A";font-family:var(--body);font-weight:500;font-size:24px;line-height:1;color:var(--muted)}
+#hub a.paalert{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;color:inherit;text-decoration:none;font-family:var(--display);font-weight:600;font-size:15.5px;letter-spacing:.1em;text-transform:uppercase}
+#hub a.paalert b{font-weight:inherit}
+#hub .pabadge{flex:none;min-width:26px;height:26px;border-radius:13px;background:#d0701c;color:#fff;font:600 15px/26px "Barlow",sans-serif;letter-spacing:0;padding:0 8px;text-align:center}
 #hub .jag-req{padding:12px 0;border-top:1px solid rgba(127,127,127,.25)}
 #hub #jag-pending .jag-req:first-child{border-top:0;padding-top:0}
 #hub #jag-pending .jag-req:last-child{padding-bottom:0}
@@ -2279,7 +2280,7 @@ function renderMe(){
 /* ---------------- coach ---------------- */
 function renderCoach(){
   const el = $("#co-body"), pend = S.subs.filter(s => s.status !== "dismissed" && getA(s.a));
-  let h = '<header class="top"><h1>Coach</h1><span>Shared by all coaches</span></header>' + acctBar() + (openEvs().length ? '<h4>Next up</h4>' + openEvs().map(ev => rsvpCard(ev)).join("") : '');
+  let h = '<header class="top"><h1>Coach</h1><span>Shared by all coaches</span></header>' + acctBar() + paAlert() + (openEvs().length ? '<h4>Next up</h4>' + openEvs().map(ev => rsvpCard(ev)).join("") : '');
   if (!CC && !ccBusy) loadCare();
   h += ccBirthdays();
   h += naCard();
@@ -2293,7 +2294,7 @@ function renderCoach(){
 }
 
 /* ---------------- coaches: needs attention ---------------- */
-// One card on the Coach tab: athletes who aren't cleared, athletes who have missed practice lately, and accounts waiting on a coach.
+// One card on the Coach tab: athletes who aren't cleared and athletes who have missed practice lately.
 // Clearances and waiting accounts are read for coaches at most once a minute; roll is the roll coaches already have (S.att).
 const NA_DAYS = 14, NA_MISS = 3;
 let NA = null, naBusy = false, naAt = 0; const naOpen = {};
@@ -2309,11 +2310,15 @@ function naClear(){ if (!NA || !NA.clear) return null; const t = iso(TODAY), out
 function naCard(){ naLoad(); if (viewAs || !(window.JAG && JAG.attention)) return "";
   const nm = a => '<a href="#ath-' + esc(a.id) + '">' + esc(a.n) + '</a>', row = (l, r) => '<div class="li"><span>' + l + '</span><span class="r">' + esc(r) + '</span></div>';
   const fold = (k, lab, L) => '<details class="nafold' + (L && L.length ? "" : " none") + '" data-nak="' + k + '"' + (L && L.length && naOpen[k] ? " open" : "") + '><summary>' + lab + (L ? " · " + L.length : "") + '</summary>' + (L && L.length ? '<div class="nalist">' + L.join("") + '</div>' : '') + '</details>';
-  const clr = naClear(), mis = naMissed(), pen = NA && NA.pending;
+  const clr = naClear(), mis = naMissed();
   return '<section class="card" id="na-card"><h3>Needs attention</h3>' +
     fold("clr", "Not cleared", clr && clr.map(o => row(nm(o.a), o.s))) +
     fold("mis", "Missed practice", mis.map(o => row(nm(o.a), ATTN.A + " " + o.n))) +
-    (pen && pen.length ? '<a class="nafold" href="#pending">Pending accounts · ' + pen.length + '</a>' : fold("pen", "Pending accounts", pen && [])) + '</section>'; }
+    '</section>'; }
+// One alert on the Coach tab while any accounts are waiting: the number waiting, and it opens the Pending accounts screen.
+// It is drawn from the count already in hand, so a redraw never takes it off and puts it back.
+function paAlert(){ const n = !viewAs && NA && NA.pending ? NA.pending.length : 0;
+  return n ? '<a class="card flagcard paalert" id="pa-alert" href="#pending"><b>Pending accounts</b><span class="pabadge">' + n + '</span></a>' : ""; }
 
 /* ---------------- coaches: pending accounts, on a screen of their own ---------------- */
 // The list is drawn by JAG.fillPending (app/jaguars-db.js), which only touches the screen when the list itself changed.
