@@ -1,0 +1,60 @@
+name: Check a posted week at phone width
+
+# Opens the app's own page in Chrome at phone width with a copy of the plan lines posted for
+# the week of Dec 21 and a made-up coach (no sign-in, nothing sent anywhere), and prints each
+# group's week list layout and a picture of it into this log.
+on:
+  push:
+    paths: [".github/workflows/test-week-plans.yml"]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/t && cd /tmp/t && npm init -y >/dev/null && npm i playwright-core@1.49.1 >/dev/null
+          (cd "$GITHUB_WORKSPACE" && python3 -m http.server 8080 >/dev/null 2>&1 &)
+          sleep 2
+          cat > /tmp/t/check.js <<'JS'
+          const { chromium } = require('playwright-core');
+          function mock(a) {
+            const RD = Date, base = new RD(a.when).getTime(), t0 = RD.now();
+            class FD extends RD { constructor(...x){ if (x.length) super(...x); else super(base + (RD.now() - t0)); } static now(){ return base + (RD.now() - t0); } }
+            window.Date = FD;
+            const snap = o => { const docs = Object.keys(o).map(id => ({ id, data: () => o[id] })); return { docs, size: docs.length, empty: !docs.length, forEach: f => docs.forEach(f), metadata: { fromCache: false, hasPendingWrites: false } }; };
+            const COL = { athletes: { a1: { first: 'Mia', last: 'Testa', gender: 'Girls', grade: '11', groups: ['Sprints'], pr: {} } }, plans: a.plans };
+            const col = c => { const r = { limit: () => r, onSnapshot: cb => { setTimeout(() => cb(snap(COL[c] || {})), 0); return () => {}; }, get: async () => snap(COL[c] || {}), add: async () => ({ id: 'x' }) }; return r; };
+            const db = { collection: col, doc: () => ({ onSnapshot: cb => { setTimeout(() => cb({ exists: false, data: () => null, metadata: { fromCache: false } }), 0); return () => {}; }, set: async () => {}, update: async () => {}, get: async () => ({ exists: false }) }) };
+            window.claude = { use: async k => k === 'db' ? db : null };
+            window.JAG = { me: { id: 'c1', username: 'Coach Test', role: 'coach', athlete: false, groups: [], isHead: true }, ready: Promise.resolve(), history: async () => ({ a: [], m: [], r: [] }), pointsPast: async () => [], coachNames: async () => [], myRoll: async () => [], clearOf: async () => null, attention: async () => ({ clear: {}, pending: [] }) };
+          }
+          const P = {"distance-2026-12-21": {"rows": [{"k": "No practice", "v": "", "days": "Mon", "hard": false}, {"k": "No practice", "v": "", "days": "Tue", "hard": false}, {"k": "No practice", "v": "", "days": "Wed", "hard": false}]}, "hurdles-2026-12-21": {"rows": [{"k": "Workout", "v": "1\tPlyometric series with hurdle hops\n2\tSled push and sled pull series\n3\tAcceleration series, block start\n4\tHurdles with Coach Scott", "days": "Mon", "hard": false}, {"k": "Workout", "v": "1\tWorkout with Coach Scott", "days": "Tue", "hard": false}, {"k": "Workout", "v": "1\tPlyo push-ups 3x10\n2\tChest flies 3x10\n3\tBent over rows 3x10\n4\tFront raises 3x10\n5\tRear delt flies 3x10\n6\tLateral raises 3x10\n7\tBattle ropes 2x30 seconds\n8\tCore, your choice x3\n9\tHip mobility 90-90s\nOr make up Monday and Tuesday", "days": "Wed", "hard": false}]}, "jumps-2026-12-21": {"rows": [{"k": "Workout", "v": "1\tPlyometric series with hurdle hops\n2\tSled push and sled pull series\n3\tJumps introduction: pop-ups with Coach Kevin", "days": "Mon", "hard": false}, {"k": "Workout", "v": "1\tPlyo push-ups 3x10\n2\tChest flies 3x10\n3\tBent over rows 3x10\n4\tFront raises 3x10\n5\tRear delt flies 3x10\n6\tLateral raises 3x10\n7\tBattle ropes 2x30 seconds\n8\tCore, your choice x3\n9\tHip mobility 90-90s\nOr make up Monday and Tuesday", "days": "Wed", "hard": false}]}, "sprint-2026-12-21": {"rows": [{"k": "Workout", "v": "1\tPlyometric series with hurdle hops\n2\tSled push and sled pull series\n3\tAcceleration series, push-up start or block start\n4\t27-second drill", "days": "Mon", "hard": false}, {"k": "Workout", "v": "1\tWorkout with Coach Kevin\n2\tPop-ups\n3\tTriple jump introduction", "days": "Tue", "hard": false}, {"k": "Workout", "v": "1\tPlyo push-ups 3x10\n2\tChest flies 3x10\n3\tBent over rows 3x10\n4\tFront raises 3x10\n5\tRear delt flies 3x10\n6\tLateral raises 3x10\n7\tBattle ropes 2x30 seconds\n8\tCore, your choice x3\n9\tHip mobility 90-90s\nOr make up Monday and Tuesday", "days": "Wed", "hard": false}]}, "throws-2026-12-21": {"rows": [{"k": "Workout", "v": "1\tPlyometric series with hurdle hops\n2\tSled push and sled pull series\n3\tExtra plyos", "days": "Mon", "hard": false}, {"k": "Workout", "v": "1\t3x3 broad jumps", "days": "Tue", "hard": false}, {"k": "Workout", "v": "1\tPlyo push-ups 3x10\n2\tChest flies 3x10\n3\tBent over rows 3x10\n4\tFront raises 3x10\n5\tRear delt flies 3x10\n6\tLateral raises 3x10\n7\tBattle ropes 2x30 seconds\n8\tCore, your choice x3\n9\tHip mobility 90-90s\nOr make up Monday and Tuesday", "days": "Wed", "hard": false}]}};
+          (async () => {
+            const b = await chromium.launch({ channel: 'chrome' });
+            for (const [g, width, scheme] of [['sprint', 390, 'light'], ['hurdles', 390, 'light'], ['throws', 390, 'light'], ['distance', 390, 'light'], ['jumps', 390, 'light'], ['sprint', 360, 'dark'], ['distance', 320, 'dark']]) {
+              const name = g + '-' + width + '-' + scheme;
+              const p = await b.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 2, colorScheme: scheme, timezoneId: 'America/Los_Angeles' });
+              const errs = []; p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+              await p.route(/supabase\.co|sw\.js|version\.json|app\/jaguars-(db|data|chat|push|video)\.js/, r => r.abort());
+              await p.addInitScript(mock, { when: '2026-12-23T21:10:00', plans: P });
+              await p.goto('http://localhost:8080/index.html#today'); await p.waitForTimeout(1800);
+              await p.evaluate(() => { document.querySelectorAll('#jag-login').forEach(e => e.remove()); });
+              await p.evaluate(g => { const a = document.querySelector('#td-seg a[data-g="' + g + '"]'); if (a) a.click(); }, g); await p.waitForTimeout(500);
+              await p.evaluate(() => { document.querySelectorAll('#td-body .wkfold').forEach((d, i) => d.open = /This week/i.test(d.querySelector('summary').textContent)); });
+              await p.waitForTimeout(400);
+              const m = await p.evaluate(() => { const box = [...document.querySelectorAll('#td-body .wkfold')].find(d => d.open); const B = box.getBoundingClientRect();
+                return [...box.querySelectorAll('.row')].map(r => { const R = r.getBoundingClientRect(); const spill = [...r.querySelectorAll('*')].some(c => { const q = c.getBoundingClientRect(); return q.width && (q.right > B.right + 1 || q.left < B.left - 1); });
+                  return r.textContent.replace(/\s+/g, ' ').trim().slice(0, 70) + ' | row ' + Math.round(R.left) + '-' + Math.round(R.right) + ' h' + Math.round(R.height) + ' | overflow ' + (r.scrollWidth > r.clientWidth + 1) + ' | outside box ' + spill; }); });
+              console.log('== ' + name + ' (page side scroll: ' + (await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)) + ', errors: ' + errs.length + ')'); m.forEach(x => console.log('   ' + x));
+              const c = await p.evaluate(w => { const R = [...document.querySelectorAll('#td-body .wkfold')].filter(d => d.open).map(e => e.getBoundingClientRect()), top = Math.min(...R.map(q => q.top)) + scrollY - 8, bot = Math.max(...R.map(q => q.bottom)) + scrollY + 8; return { x: 0, y: top, width: w, height: Math.min(bot - top, 1900) }; }, width); const buf = await p.screenshot({ type: 'jpeg', quality: 55, fullPage: true, clip: c });
+              console.log('PIC-BEGIN ' + name); console.log(buf.toString('base64').replace(/(.{120})/g, '$1\n')); console.log('PIC-END ' + name);
+              await p.close();
+            }
+            await b.close();
+          })();
+          JS
+          node /tmp/t/check.js
