@@ -1,0 +1,68 @@
+name: Check where Ranks opens
+
+# Opens the app's own page in Chrome at phone width with made-up athletes, test marks and
+# logged marks (no sign-in, nothing sent anywhere), taps Ranks in the bottom bar and prints
+# which section, test and day it opened on, with pictures, into this log.
+on:
+  push:
+    paths: [".github/workflows/test-ranks-open.yml"]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/t && cd /tmp/t && npm init -y >/dev/null && npm i playwright-core@1.49.1 >/dev/null
+          (cd "$GITHUB_WORKSPACE" && python3 -m http.server 8080 >/dev/null 2>&1 &)
+          sleep 2
+          cat > /tmp/t/check.js <<'JS'
+          const { chromium } = require('playwright-core');
+          function mock(a) {
+            const RD = Date, base = new RD('2026-12-24T15:30:00').getTime(), t0 = RD.now();
+            class FD extends RD { constructor(...x){ if (x.length) super(...x); else super(base + (RD.now() - t0)); } static now(){ return base + (RD.now() - t0); } }
+            window.Date = FD;
+            const snap = o => { const docs = Object.keys(o).map(id => ({ id, data: () => o[id] })); return { docs, size: docs.length, empty: !docs.length, forEach: f => docs.forEach(f), metadata: { fromCache: false, hasPendingWrites: false } }; };
+            const A = (first, last, gender, g) => ({ first, last, gender, grade: '10', groups: [g || 'Sprints'], pr: { '100': '13.50' } });
+            const COL = { athletes: { g1: A('Mia', 'Testa', 'Girls'), g2: A('Anastasia', 'Makeupington', 'Girls'), g3: A('Zoe', 'Sample', 'Girls'), d1: A('Dee', 'Miler', 'Girls', 'Distance'), b1: A('Leo', 'Probe', 'Boys') },
+              tests: { '2026-12-14': { r: { g1: { bj: 63, f10: 1.31 }, g2: { bj: 60 }, b1: { bj: 80, f10: 1.2 } } }, '2026-12-15': { r: { g1: { mb: 300, pu: 20, dl: 135 }, b1: { mb: 400, pu: 30, dl: 225 } } },
+                '2026-12-16': { r: { g1: { r23: 173 }, g2: { r23: 156, r23_d: '2026-12-21' }, g3: { r23: 146 }, b1: { r23: 187 } } }, '2026-12-17': { r: { d1: { m16: 361 } } } } };
+            if (a.mode === 'nomakeup') delete COL.tests['2026-12-16'].r.g2.r23_d;
+            if (a.mode === 'season') COL.results = { r1: { a: 'g1', ev: '100', m: '13.20', d: '2027-01-09', ts: new RD('2027-01-09T18:00:00').getTime() }, r2: { a: 'b1', ev: '100', m: '11.90', d: '2027-01-09', ts: new RD('2027-01-09T18:05:00').getTime() } };
+            if (a.mode === 'none') COL.tests = {};
+            const col = c => { const r = { limit: () => r, onSnapshot: cb => { setTimeout(() => cb(snap(COL[c] || {})), 0); return () => {}; }, get: async () => snap(COL[c] || {}), add: async () => ({ id: 'x' }) }; return r; };
+            const db = { collection: col, doc: p => ({ onSnapshot: cb => { setTimeout(() => cb({ exists: false, data: () => null, metadata: { fromCache: false } }), 0); return () => {}; }, set: async () => {}, update: async () => {}, get: async () => ({ exists: false }) }) };
+            window.claude = { use: async k => k === 'db' ? db : null };
+            window.JAG = { me: a.coach ? { id: 'c1', username: 'Coach Test', role: 'coach', athlete: false, groups: [], isHead: true } : { id: 'g2', username: 'ana', role: 'athlete', athlete: true, athleteId: 'g2', groups: ['sprint'] }, ready: Promise.resolve(), history: async () => ({ a: [], m: [], r: [] }), pointsPast: async () => [], coachNames: async () => [], myRoll: async () => [], clearOf: async () => null, attention: async () => ({ clear: {}, pending: [] }) };
+          }
+          let bad = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) bad++; };
+          (async () => {
+            const b = await chromium.launch({ channel: 'chrome' });
+            const open = async (scheme, coach, width, mode) => { const p = await b.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 2, colorScheme: scheme }); p.errs = []; p.on('pageerror', e => p.errs.push(String(e).slice(0, 200)));
+              await p.route(/supabase\.co|sw\.js|version\.json|app\/jaguars-(db|data|chat|push|video)\.js/, r => r.abort());
+              await p.addInitScript(mock, { coach: !!coach, mode: mode || '' });
+              await p.goto('http://localhost:8080/index.html#today'); await p.waitForTimeout(1800);
+              await p.evaluate(() => { document.querySelectorAll('#jag-login').forEach(e => e.remove()); }); await p.waitForTimeout(300); return p; };
+            const pic = async (p, name) => { const buf = await p.screenshot({ type: 'jpeg', quality: 55 }); console.log('PIC-BEGIN ' + name); console.log(buf.toString('base64').replace(/(.{120})/g, '$1\n')); console.log('PIC-END ' + name); };
+            const at = p => p.evaluate(() => { const o = id => { const s = document.querySelector(id); return s && s.selectedOptions[0] ? s.selectedOptions[0].textContent : ''; }, sg = document.querySelector('#rk-body nav.seg a[aria-current]'), h3 = document.querySelector('#rk-body h3');
+              return { hash: location.hash, sec: o('#rk-sel'), test: o('#tt-k'), day: o('#tt-day'), sex: sg ? sg.textContent : '', h3: h3 ? h3.textContent : '', rows: [...document.querySelectorAll('#rk-body .rank')].map(r => r.textContent.replace(/\s+/g, ' ').trim()),
+                side: document.documentElement.scrollWidth > document.documentElement.clientWidth, over: [...document.querySelectorAll('#rk-body .rank, #rk-tabs select, #rk-body select')].filter(e => e.getBoundingClientRect().right > document.documentElement.clientWidth + 1).length }; });
+            const tapRanks = async p => { await p.locator('#nav a[href="#ranks"]').click(); await p.waitForTimeout(500); };
+            for (const [scheme, width] of [['light', 390], ['dark', 360], ['light', 320]]) for (const coach of [true, false]) {
+              const tag = (coach ? 'coach' : 'athlete') + '-' + width + '-' + scheme, p = await open(scheme, coach, width); await tapRanks(p); const a = await at(p); console.log('== ' + tag + ' ' + JSON.stringify(a));
+              ok(a.hash === '#ranks' && a.sec === 'Testing' && a.test === '23/27 second drill' && a.day === 'Test 1', tag + ': Ranks opens on Testing, 23/27 second drill, Test 1');
+              ok(a.sex === 'Girls' && a.rows.length === 3 && a.rows.some(r => /Makeupington 156 m 12\/21$/.test(r)), tag + ': the marks show, the makeup with its day');
+              ok(!a.side && !a.over && !p.errs.length, tag + ': no side scroll, nothing past the edge, no page errors ' + p.errs.join(' / '));
+              await pic(p, 'open-' + tag);
+              await p.selectOption('#rk-sel', { label: 'PRs' }); await p.waitForTimeout(300); await p.locator('#nav a[href="#today"]').click(); await p.waitForTimeout(400); await tapRanks(p); const c = await at(p);
+              ok(c.sec === 'PRs', tag + ': a section they picked is kept when they come back (' + c.sec + ')'); await p.close(); }
+            { const p = await open('light', true, 390, 'nomakeup'); await tapRanks(p); const a = await at(p); console.log('== no makeup ' + JSON.stringify(a)); ok(a.sec === 'Testing' && a.test === '1600 m' && a.rows.length === 1, 'no makeup: the newest test day, 1600 m'); await pic(p, 'open-no-makeup-390'); await p.close(); }
+            for (const coach of [true, false]) { const p = await open('light', coach, 390, 'season'); await tapRanks(p); const a = await at(p); console.log('== logged marks newer ' + JSON.stringify(a)); ok(a.sec === 'Recent' && a.h3 === 'Recent marks' && a.rows.length === 2 && !a.side && !p.errs.length, (coach ? 'coach' : 'athlete') + ': logged marks newer than tests: Recent'); if (coach) await pic(p, 'open-season-390'); await p.close(); }
+            { const p = await open('light', false, 390, 'none'); await tapRanks(p); const a = await at(p); console.log('== nothing posted ' + JSON.stringify(a)); ok(a.sec === 'PRs' && !p.errs.length, 'nothing posted: PRs, as before'); await p.close(); }
+            await b.close(); console.log(bad ? 'CHECKS FAILED: ' + bad : 'ALL CHECKS PASSED'); process.exit(bad ? 1 : 0);
+          })().catch(e => { console.log('TEST ERROR ' + e); process.exit(1); });
+          JS
+          node /tmp/t/check.js

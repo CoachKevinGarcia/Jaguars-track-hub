@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-24.5";
+window.JAG_BUILD = "2026-12-25.1";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1795,6 +1795,14 @@ const RK = ["PRs", "Recent", "Improved", "Points", "Records", "CIF & League", "S
 let rkSeason = null, recSel = null, recEv = 0, recTm = "A", recQ = "", rkTab = 0, rkEv = "100", rkSex = "W", rkSquad = "Girls Varsity";
 // A list that would open on Girls with nothing in it opens on Boys, when Boys has something. rkSex / gSex / rkSquad are the picks, rkSx / gSx / rkSq what is on screen. A tap on the switch stays as tapped until the list changes.
 let rkSx = "W", rkSq = "Girls Varsity"; const rkH = {key: "", hold: null}, gH = {key: "", hold: null};
+// Ranks opens on the section that holds the newest posted result: Testing (on that test and its day) when a test mark is the newest, a makeup counted by the day it was run; Recent when a logged mark is as new or newer; PRs, as before, when there are neither.
+// It follows new results until the person touches anything on Ranks or follows a Results link; after that the page stays where they put it.
+let rkAuto = true;
+function rkNewest(){ let t = null, m = "";
+  if (tsSee()) tsDays().forEach(D => { const R = S.tests[D].r; Object.keys(R).forEach(a => TESTS.forEach((T, i) => { if ((R[a] || {})[T.k] == null) return; const d = tsMk(D, a, T.k) || D; if (!t || d > t.d || (d === t.d && (D > t.day || (D === t.day && i < t.i)))) t = {d, day: D, k: T.k, i}; })); });
+  S.res.forEach(s => { const d = String(s.d || ""); if (/^\d{4}-\d\d-\d\d$/.test(d) && d > m && getA(s.a)) m = d; });
+  return t && t.d > m ? {tab: RK.length, k: t.k, day: t.day} : {tab: m ? 1 : 0}; }
+["change", "click", "input"].forEach(ev => document.addEventListener(ev, e => { if (e.target.closest && e.target.closest("#v-ranks, [data-tsgo]")) rkAuto = false; }, true));
 const sxAuto = (H, sex, key, hasW, hasM) => { if (H.hold !== key) H.hold = null; H.key = key; return sex === "W" && H.hold !== key && !hasW() && hasM() ? "M" : sex; };
 const recHas = X => ((X && X.events) || []).some(E => (E.a || E.rows || []).length > 0);
 const evN = (e, sx) => e === "HH" ? (sx === "W" ? "100 hurdles" : sx === "M" ? "110 hurdles" : sx === "A" ? "100/110 hurdles" : EVNAME.HH) : EVNAME[e];
@@ -1870,6 +1878,7 @@ document.addEventListener("input", e => {
   $("#rec-evl").hidden = !!recQ.trim(); $("#rec-tm").innerHTML = recTmSeg(E); $("#rec-list").innerHTML = recList(E);
 });
 function renderRanks(){
+  if (rkAuto) { const n = rkNewest(); rkTab = n.tab; if (n.k) { tsK = n.k; tsDay = n.day; } }
   const rkL = RK.concat(tsSee() ? ["Testing"] : []); if (rkTab >= rkL.length) rkTab = 0;
   $("#rk-tabs").innerHTML = '<select id="rk-sel" aria-label="Ranks view">' + rkL.map((t, i) => '<option value="' + i + '"' + (i === rkTab ? " selected" : "") + '>' + esc(t) + '</option>').join("") + '</select>';
   const el = $("#rk-body"), a = me(), st = statusHTML(); let h = "";
