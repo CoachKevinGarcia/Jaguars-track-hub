@@ -14,7 +14,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", function () { 
 <meta name="apple-mobile-web-app-title" content="Jaguars">
 <script>
 // App updates: phones pick up a new build by themselves (bump JAG_BUILD here and in version.json together)
-window.JAG_BUILD = "2026-12-27.2";
+window.JAG_BUILD = "2026-12-27.3";
 (function () {
   var FILES = ["./", "index.html", "app/jaguars-db.js", "app/jaguars-data.js", "app/jaguars-config.js", "app/jaguars-chat.js", "app/jaguars-chat.css", "app/jaguars-push.js", "app/jaguars-video.js", "sw.js", "manifest.webmanifest"];
   var busy = false, last = 0;
@@ -1649,7 +1649,7 @@ function rsvpCard(ev, grp){
   if (!ev) return ""; if (isOff(ev)) { const d0 = parseD(ev.d); return '<section class="card rsv practice"><div class="rs-head daycard" style="border:0;margin:0;padding:0"><b><span class="dyf" data-f="' + DOWF[d0.getDay()] + '" data-s="' + DOW[d0.getDay()] + '">' + DOWF[d0.getDay()] + '</span>' + ", " + fmtD(d0) + ' <span class="dot">·</span> <span class="hl2">No practice</span></b></div></section>'; }
   const W = WORDS[ev.kind], a = me(), d = parseD(ev.d), locked = isLocked(ev), mine = a && (S.rsvp[ev.id] || {})[a.id], c = tally(ev, grp || "");
   const need = a && !mine && !locked && isOpen(ev), head = '<b><span class="dyf" data-f="' + DOWF[d.getDay()] + '" data-s="' + DOW[d.getDay()] + '">' + DOWF[d.getDay()] + '</span>' + ", " + fmtD(d) + ' <span class="dot">·</span> <span class="hl2">' + esc(ev.title) + '</span></b>';
-  const sub = esc((ev.fee && ev.place ? ev.place + " · " : "") + ev.time);
+  const sub = esc(((ev.fee || ev.cat === "wq") && ev.place ? ev.place + " · " : "") + ev.time);
   if (ev.nosign) return '<section class="card rsv meet" style="--c:' + evCol(ev) + '" data-ev="' + ev.id + '"><div class="rs-head daycard">' + head + esc(ev.place || ev.time) + '</div>' + (ev.fee ? '<div class="rs-fee" style="margin:8px 0 0">' + esc(ev.fee) + '</div>' : '') + '</section>';
   if (a && mine && rsChange !== ev.id && !(rsEdit && rsEdit.ev === ev.id)) return '<section class="card rsv ' + ev.kind + ' done" style="--c:' + evCol(ev) + '" data-ev="' + ev.id + '"><div class="rs-head daycard">' + head + '</div><div class="rs-you"><span><b>' + (W[mine.a] || "") + '</b>' + (mine.why ? '<small style="display:block;opacity:.75">' + esc(mine.why) + '</small>' : '') + '</span>' + (locked ? '' : '<button class="btn ghost small" type="button" data-rschange="1">Change</button>') + '</div></section>';
   let h = '<section class="card rsv ' + ev.kind + (need ? " need" : "") + '" style="--c:' + evCol(ev) + '" data-ev="' + ev.id + '">' + (need && ev.kind === "meet" ? '<span class="chip flag an">Answer now</span>' : '') + '<div class="rs-head daycard">' + head + sub + '</div>' + (ev.fee ? '<div class="rs-fee" style="margin:6px 0 12px">' + esc(ev.fee) + '</div>' : '');
