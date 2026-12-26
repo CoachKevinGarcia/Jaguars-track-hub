@@ -2,7 +2,7 @@ name: Check the winter meets on a phone
 
 # Opens the app's own page in Chrome at phone width with a made-up athlete and coach
 # (no sign-in, nothing sent anywhere), with the clock set to January, and prints what
-# the four winter meets read on Schedule, Home and a meet's own page, with pictures.
+# the January winter meets read on Schedule, Home and a meet's own page, with pictures.
 # Only looks and prints; it always ends green.
 on:
   push:
@@ -14,18 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Use the new meet lines when the page still has the old ones
-        run: |
-          python3 - <<'PY'
-          p = 'index.html'; s = open(p, encoding='utf-8').read()
-          old = [('["2027-01-09","Winter Qualifier #1","Winter qualifier · Rancho Cucamonga HS · 8:00 AM","wq"]', '["2027-01-09","Winter Qualifier #1","Winter qualifier · Roosevelt HS (Eastvale) · 8:00 AM","wq"]'),
-                 ('["2027-01-30","Winter Qualifier #4","Winter qualifier · Yorba Linda HS · 8:00 AM","wq"]', '["2027-01-30","Winter Qualifier #4 or All-Comers","Winter qualifier or all-comers · Rancho Cucamonga HS if needed, or Roosevelt HS (Eastvale) · 8:00 AM","wq"]')]
-          n = 0
-          for a, b in old:
-              if a in s: s = s.replace(a, b); n += 1
-          open(p, 'w', encoding='utf-8').write(s); print('old lines swapped for this look:', n)
-          PY
-          grep -o '\["2027-01-[0-9]*","Winter[^]]*\]' index.html
+      - name: The winter meet lines in the page
+        run: grep -o '\["2027-01-[0-9]*","[^]]*\]' index.html
       - name: Check
         run: |
           set -uo pipefail
@@ -62,11 +52,11 @@ jobs:
               let p = await open(scheme, coach, width, '2027-01-04T10:00:00', '#sched');
               say('schedule ' + tag, await look(p, '#sc-next .nxcard, #sc-tiles > div, #sc-months .mohd, #sc-months .morow:nth-of-type(-n+8)'), p);
               await p.evaluate(() => { const r = document.querySelector('#sc-months .morow'); if (r) r.scrollIntoView(); });
-              await pic(p, 'schedule-' + tag, '#sc-next .nxcard, #sc-months .morow:nth-of-type(-n+7)'); await p.close();
+              await pic(p, 'schedule-' + tag, '#sc-months .morow:nth-of-type(-n+8)'); await p.close();
               p = await open(scheme, coach, width, '2027-01-25T10:00:00', '#today');
               say('home, week of Jan 25 ' + tag, await look(p, '#td-body .nxcard, #td-body .wkfold summary, #td-body .wkfold .chip, #td-body .wkfold .row.dayhd'), p);
               await pic(p, 'home-' + tag); await pic(p, 'home-week-' + tag, '#td-body .wkfold'); await p.close();
-              for (const id of ['m20270109Winter', 'm20270130Winter']) { p = await open(scheme, coach, width, '2027-01-04T10:00:00', '#ev-' + id);
+              for (const id of ['m20270130Winter', 'm20270130AllCom']) { p = await open(scheme, coach, width, '2027-01-04T10:00:00', '#ev-' + id);
                 say('meet page ' + id + ' ' + tag, await look(p, '#ev-body > *'), p); if (width !== 360) await pic(p, 'meet-' + id + '-' + tag); await p.close(); }
             }
             await b.close(); console.log('LOOK FINISHED');
