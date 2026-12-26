@@ -1,0 +1,75 @@
+name: Check the winter meets on a phone
+
+# Opens the app's own page in Chrome at phone width with a made-up athlete and coach
+# (no sign-in, nothing sent anywhere), with the clock set to January, and prints what
+# the four winter meets read on Schedule, Home and a meet's own page, with pictures.
+# Only looks and prints; it always ends green.
+on:
+  push:
+    paths: [".github/workflows/test-winter-meets.yml"]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the new meet lines when the page still has the old ones
+        run: |
+          python3 - <<'PY'
+          p = 'index.html'; s = open(p, encoding='utf-8').read()
+          old = [('["2027-01-09","Winter Qualifier #1","Winter qualifier · Rancho Cucamonga HS · 8:00 AM","wq"]', '["2027-01-09","Winter Qualifier #1","Winter qualifier · Roosevelt HS (Eastvale) · 8:00 AM","wq"]'),
+                 ('["2027-01-30","Winter Qualifier #4","Winter qualifier · Yorba Linda HS · 8:00 AM","wq"]', '["2027-01-30","Winter Qualifier #4 or All-Comers","Winter qualifier or all-comers · Rancho Cucamonga HS if needed, or Roosevelt HS (Eastvale) · 8:00 AM","wq"]')]
+          n = 0
+          for a, b in old:
+              if a in s: s = s.replace(a, b); n += 1
+          open(p, 'w', encoding='utf-8').write(s); print('old lines swapped for this look:', n)
+          PY
+          grep -o '\["2027-01-[0-9]*","Winter[^]]*\]' index.html
+      - name: Check
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/t && cd /tmp/t && npm init -y >/dev/null && npm i playwright-core@1.49.1 >/dev/null
+          (cd "$GITHUB_WORKSPACE" && python3 -m http.server 8080 >/dev/null 2>&1 &)
+          sleep 2
+          cat > /tmp/t/check.js <<'JS'
+          const { chromium } = require('playwright-core');
+          function mock(a) {
+            const RD = Date, base = new RD(a.when).getTime(), t0 = RD.now();
+            class FD extends RD { constructor(...x){ if (x.length) super(...x); else super(base + (RD.now() - t0)); } static now(){ return base + (RD.now() - t0); } }
+            window.Date = FD;
+            const snap = o => { const docs = Object.keys(o).map(id => ({ id, data: () => o[id] })); return { docs, size: docs.length, empty: !docs.length, forEach: f => docs.forEach(f), metadata: { fromCache: false, hasPendingWrites: false } }; };
+            const COL = { athletes: { a1: { first: 'Mia', last: 'Testa', gender: 'Girls', grade: '11', groups: ['Sprints'], pr: {} } },
+              plans: { 'sprint-2027-01-25': { rows: [ { days: 'Mon', k: '', v: '1\tWarm-up\n2\tBlock starts', hard: false }, { days: 'Sat', k: '', v: '1\tMeet', hard: false } ] } } };
+            const col = c => { const r = { limit: () => r, onSnapshot: cb => { setTimeout(() => cb(snap(COL[c] || {})), 0); return () => {}; }, get: async () => snap(COL[c] || {}), add: async () => ({ id: 'x' }) }; return r; };
+            const db = { collection: col, doc: () => ({ onSnapshot: cb => { setTimeout(() => cb({ exists: false, data: () => null, metadata: { fromCache: false } }), 0); return () => {}; }, set: async () => {}, update: async () => {}, get: async () => ({ exists: false }) }) };
+            window.claude = { use: async k => k === 'db' ? db : null };
+            window.JAG = { me: a.coach ? { id: 'c1', username: 'Coach Test', role: 'coach', athlete: false, groups: [], isHead: true } : { id: 'a1', username: 'mia', role: 'athlete', athlete: true, athleteId: 'a1', groups: ['sprint'] }, ready: Promise.resolve(), history: async () => ({ a: [], m: [], r: [] }), pointsPast: async () => [], coachNames: async () => [], myRoll: async () => [], clearOf: async () => null, attention: async () => ({ clear: {}, pending: [] }) };
+          }
+          (async () => {
+            const b = await chromium.launch({ channel: 'chrome' });
+            const open = async (scheme, coach, width, when, hash) => { const p = await b.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 2, colorScheme: scheme }); p.errs = []; p.on('pageerror', e => p.errs.push(String(e).slice(0, 200)));
+              await p.route(/supabase\.co|sw\.js|version\.json|app\/jaguars-(db|data|chat|push|video)\.js/, r => r.abort());
+              await p.addInitScript(mock, { coach: !!coach, when });
+              await p.goto('http://localhost:8080/index.html' + hash); await p.waitForTimeout(1800);
+              await p.evaluate(() => { document.querySelectorAll('#jag-login').forEach(e => e.remove()); document.querySelectorAll('#td-body .wkfold').forEach(d => d.open = true); }); await p.waitForTimeout(400); return p; };
+            const pic = async (p, name, sel) => { let clip; if (sel) clip = await p.evaluate(s => { const R = [...document.querySelectorAll(s)].map(e => e.getBoundingClientRect()).filter(q => q.width); if (!R.length) return null; const top = Math.max(0, Math.min(...R.map(q => q.top)) + scrollY - 10), bot = Math.max(...R.map(q => q.bottom)) + scrollY + 10; return { x: 0, y: top, width: document.documentElement.clientWidth, height: Math.min(bot - top, 1500) }; }, sel);
+              const buf = await p.screenshot(clip ? { type: 'jpeg', quality: 55, fullPage: true, clip } : { type: 'jpeg', quality: 55 }); console.log('PIC-BEGIN ' + name); console.log(buf.toString('base64').replace(/(.{120})/g, '$1\n')); console.log('PIC-END ' + name); };
+            const look = (p, sel) => p.evaluate(s => { const W = document.documentElement.clientWidth; return { side: document.documentElement.scrollWidth > W, rows: [...document.querySelectorAll(s)].filter(e => e.getBoundingClientRect().width).map(e => { const q = e.getBoundingClientRect(); return e.textContent.replace(/\s+/g, ' ').trim().slice(0, 260) + ' | h' + Math.round(q.height) + ' right ' + Math.round(q.right) + (q.right > W + 1 || e.scrollWidth > e.clientWidth + 1 ? ' OVER' : ''); }) }; }, sel);
+            const say = (tag, r, p) => { console.log('== ' + tag + ' (page side scroll: ' + r.side + ', page errors: ' + p.errs.length + ' ' + p.errs.join(' / ') + ')'); r.rows.forEach(x => console.log('   ' + x)); };
+            for (const [scheme, width] of [['light', 390], ['dark', 360], ['light', 320]]) for (const coach of [false, true]) {
+              const tag = (coach ? 'coach' : 'athlete') + '-' + width + '-' + scheme;
+              let p = await open(scheme, coach, width, '2027-01-04T10:00:00', '#sched');
+              say('schedule ' + tag, await look(p, '#sc-next .nxcard, #sc-tiles > div, #sc-months .mohd, #sc-months .morow:nth-of-type(-n+8)'), p);
+              await p.evaluate(() => { const r = document.querySelector('#sc-months .morow'); if (r) r.scrollIntoView(); });
+              await pic(p, 'schedule-' + tag, '#sc-next .nxcard, #sc-months .morow:nth-of-type(-n+7)'); await p.close();
+              p = await open(scheme, coach, width, '2027-01-25T10:00:00', '#today');
+              say('home, week of Jan 25 ' + tag, await look(p, '#td-body .nxcard, #td-body .wkfold summary, #td-body .wkfold .chip, #td-body .wkfold .row.dayhd'), p);
+              await pic(p, 'home-' + tag); await pic(p, 'home-week-' + tag, '#td-body .wkfold'); await p.close();
+              for (const id of ['m20270109Winter', 'm20270130Winter']) { p = await open(scheme, coach, width, '2027-01-04T10:00:00', '#ev-' + id);
+                say('meet page ' + id + ' ' + tag, await look(p, '#ev-body > *'), p); if (width !== 360) await pic(p, 'meet-' + id + '-' + tag); await p.close(); }
+            }
+            await b.close(); console.log('LOOK FINISHED');
+          })().catch(e => { console.log('TEST ERROR ' + e); process.exit(0); });
+          JS
+          node /tmp/t/check.js || true
